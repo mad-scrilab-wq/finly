@@ -102,6 +102,10 @@ const A = {
   avdesligar: async () => { try { await Loja.avisos.desligar(); guarda.por('sem-avisos', 1); } catch (e) { avisar(e.message); } await verAvisos(); },
   avdepois: () => { guarda.por('sem-avisos', 1); desenhar(); avisar('Tudo bem. Para ligar depois, abra Mais e Avisos.'); },
   avtestar: async () => { try { await Loja.avisos.testar(); S.avTeste = 'Mandei. Deve chegar em alguns segundos.'; clearTimeout(_avEspera); _avEspera = setTimeout(() => { S.avTeste = 'Ainda não chegou. Tente de novo; se continuar, falta terminar os avisos no Supabase.'; if (vista() === 'avisos') desenhar(); }, 25000); } catch (e) { avisar(e.message); } desenhar(); },
+  comprei: (d, b) => { b.checked = false; folha('comprei', { id: d.id }); },
+  naocomprei: d => { const m = D().meta[d.id]; avisar('Voltou para a lista. O lançamento da compra continua no Extrato.', Loja.salvar([['meta', d.id, { ...m, feito: null }]])); },
+  castigo: d => { const x = Jogo.desafio(D(), occ(), d.id, d.m, hoje()), m = x.meta && D().meta[x.meta], ops = [mudaJogo(j => { j.pg[d.id + ':' + d.m] = true; })]; if (m) ops.push(['meta', x.meta, { ...m, dep: [...(m.dep || []), { d: hoje(), v: x.castigo, p: x.quem || eu() }] }]); avisar(m ? `${reais(x.castigo)} para ${m.nome}.` : 'Castigo pago.', Loja.salvar(ops)); },
+  verconquistas: () => { fechar(); irPara('conquistas'); },
   grupo: d => { const g = guarda.ler('grupos') || {}, novo = {}; for (const k in g) if (k >= hoje()) novo[k] = g[k]; novo[d.k] = !d.on; guarda.por('grupos', novo); desenhar(); },
   exemplo: () => { Loja.comecarExemplo(); trocarTema(document.documentElement.dataset.tema); irPara('inicio'); scrollTo(0, 0); },
   sairexemplo: async () => { try { await Loja.carregar(); irPara('inicio'); } catch (e) { avisar(e.message); } },
@@ -157,6 +161,7 @@ document.addEventListener('input', e => {
 document.addEventListener('focusin', e => { const f = e.target.form; if (atual?.spec.teclado && f && (e.target.matches('#v,.in,textarea') || e.target.type === 'file')) f.classList.toggle('digitando', e.target.id === 'v'); });
 document.addEventListener('change', async e => {
   const i = e.target, a = i.dataset.a, f0 = i.files?.[0];
+  if (a === 'comprei' || a === 'naocomprei') return A[a](i.dataset, i);
   if (a === 'compraok') Loja.salvar([['compra', i.dataset.id, { ...D().compra[i.dataset.id], ok: i.checked }]]);
   if (a === 'impok') { S.imp.itens[i.dataset.k].ok = i.checked; desenhar(); }
   if (a === 'impcat') S.imp.itens[i.dataset.k].cat = i.value;
@@ -247,6 +252,15 @@ const criarHtml = () => h`<form data-f="criar"><h2>Criar a casa de vocês</h2><l
   <div id="cxnome">${cp('nome', 'Seu nome', h`<input class="in" id="nome" name="nome" maxlength="40" autocomplete="given-name">`)}</div><div id="cxquem" hidden>${cp('quem', 'Quem é você?', h`<select class="in" id="quem" name="quem"></select>`)}</div>
   ${cp('casa', 'Nome da casa', h`<input class="in" id="casa" name="casa" maxlength="80" placeholder="Ex.: Família Souza">`)}${cp('email', 'E-mail para entrar', h`<input class="in" id="email" name="email" type="email" autocomplete="username" required>`)}${cp('senha', 'Crie uma senha', h`<input class="in" id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>`, 'Pelo menos 8 caracteres')}<p class="erro" id="erroporta" role="alert"></p><button class="bt forte larga" style="margin-top:14px">Criar e entrar</button></form>`;
 
+// Conquista nova: comemora uma vez em cada aparelho
+let _festa, _toque = 0; for (const x of ['pointerdown', 'keydown', 'scroll']) addEventListener(x, () => { _toque = Date.now(); }, { passive: true, capture: true });
+function festejar() {
+  if (Loja.demo || !Loja.eu) return;
+  if (atual || $('#folha').open || vista() !== 'inicio' || Date.now() - _toque < 2500) { clearTimeout(_festa); _festa = setTimeout(festejar, 2500); return; } // não atrapalha quem está mexendo
+  const q = Object.keys(Jogo.placar(D(), occ(), hoje()).quando), k = 'medalhas-' + eu(), vi = guarda.ler(k) || [], nova = q.filter(x => !vi.includes(x));
+  if (nova.length) { guarda.por(k, [...vi, ...nova]); folha('conquista', { ids: nova }); }
+}
+
 let _avEspera;
 async function verAvisos() { if (!Loja.avisos || Loja.demo) return; const a = S.avisos; S.avisos = await Loja.avisos.estado().catch(() => 'naoda'); if (Loja.eu && !atual && (a !== S.avisos || vista() === 'avisos')) desenhar(); }
 document.addEventListener('change', e => { // o que avisar e a que horas
@@ -271,10 +285,10 @@ async function abrirCasa() {
   document.body.style.paddingLeft = ''; $('#tela').style.padding = '';
   const t = D().pessoa[eu()]?.tema; if (t && t !== document.documentElement.dataset.tema) trocarTema(t);
   const ir = location.hash === '#novo' && 'novo'; desenhar(); scrollTo(0, 0); if (ir) abrirAviso(ir);
-  verAvisos();
+  verAvisos(); clearTimeout(_festa); _festa = setTimeout(festejar, 1200);
   clearInterval(_volta); _volta = setInterval(() => { if (!document.hidden) Loja.atualizar(); }, 15000);
 }
-Loja.aoMudar = () => { mudou(); desenhar(); };
+Loja.aoMudar = () => { mudou(); desenhar(); clearTimeout(_festa); _festa = setTimeout(festejar, 900); };
 Loja.aoAvisar = t => avisar(t);
 Loja.aoSair = () => { Loja.eu = null; clearInterval(_volta); porta(entrarHtml()); };
 addEventListener('online', () => Loja.enviar());

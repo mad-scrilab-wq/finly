@@ -1,10 +1,10 @@
 /* O que avisar em cada hora do dia. Função pura: usada pelo servidor que manda as notificações e pelos testes.
    Manhã: contas. Tarde (15h): cobra o que é de hoje, o que venceu e o que não pode atrasar. Noite: lembrete de anotar os gastos. */
 const Avisos = (() => {
-  const C = typeof module !== 'undefined' && module ? require('./calculos.js') : Calc;
+  const no = typeof module !== 'undefined' && module, C = no ? require('./calculos.js') : Calc, J = no ? require('./jogo.js') : Jogo;
   const din = v => 'R$ ' + (Math.abs(v) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const dm = d => +d.slice(8) + '/' + d.slice(5, 7);
-  const TARDE = 15, PADRAO = { contas: true, diario: true, manha: 9, noite: 20 };
+  const TARDE = 15, PADRAO = { contas: true, diario: true, jogo: true, manha: 9, noite: 20 };
   const falta = (a, b) => Math.round((Date.parse(b + 'T12:00Z') - Date.parse(a + 'T12:00Z')) / 864e5);
   const lista = l => l.slice(0, 3).map(x => `${x.nome} ${din(x.v)}`).join(', ') + (l.length > 3 ? ` e mais ${l.length - 3}` : '');
   const soma = l => l.reduce((t, x) => t + x.v, 0);
@@ -19,7 +19,7 @@ const Avisos = (() => {
   }
 
   // hora: 0 a 23, no horário de Brasília. diaDe: transforma "em" (milissegundos) no dia de Brasília.
-  function mensagens(D, h, hora, eu, diaDe) {
+  function mensagens(D, h, hora, eu, diaDe, nomeCat = x => x) {
     const p = { ...PADRAO, ...D.pessoa[eu]?.avisos }, r = [], occ = C.abrir(D, C.mesDe(C.somaDia(h, 5)), h);
     if (p.contas && (hora === p.manha || hora === TARDE)) {
       const l = contas(D, occ, h, eu);
@@ -41,6 +41,12 @@ const Avisos = (() => {
         const x = l.filter(y => (y.real && y.vence <= h) || y.d === h || (y.forte && y.d < h));
         if (x.length) r.push({ tag: 'tarde', t: `Já pagou ${nomes(x)}?`, b: `Falta ${lista(x)}.${forte(x)} Se já pagou, toque em “Paguei”.`, ir: 'inicio' });
       }
+    }
+    if (p.jogo && hora === p.manha) {
+      const x = h.slice(8) === '01' && J.recado(D, occ, h, din, nomeCat), ontem = C.somaDia(h, -1), mo = C.mesDe(ontem);
+      if (x && x.m === mo) r.push({ tag: 'mes', t: x.bom ? 'O mês fechou no azul!' : 'O mês fechou', b: `${x.t} ${x.onde}`.trim(), ir: 'conquistas' });
+      const ds = J.desafios(D); for (const id in ds) { const d = ds[id], agora = J.gastoDe(D, occ, d, mo, ontem); // avisa só no dia seguinte ao que passou
+        if (agora > d.v && J.gastoDe(D, occ, d, mo, C.somaDia(ontem, -1)) <= d.v) r.push({ tag: 'desafio', t: `Passou do limite de ${nomeCat(d.cat)}`, b: `Foram ${din(agora)}, e o combinado era ${din(d.v)}.${d.castigo > 0 ? ` Castigo: ${din(d.castigo)}${D.meta[d.meta] ? ' para ' + D.meta[d.meta].nome : ''}.` : ''}`, ir: 'conquistas' }); }
     }
     if (p.diario && hora === p.noite) {
       const nome = D.pessoa[eu]?.nome || '', n = Object.values(D.lanc).filter(o => o.t === 'out' && o.por === eu && o.em > 1e12 && !o.rep && diaDe(o.em) === h).length;
