@@ -103,6 +103,10 @@ const A = {
   avdesligar: async () => { try { await Loja.avisos.desligar(); guarda.por('sem-avisos', 1); } catch (e) { avisar(e.message); } await verAvisos(); },
   avdepois: () => { guarda.por('sem-avisos', 1); desenhar(); avisar('Tudo bem. Para ligar depois, abra Mais e Avisos.'); },
   avtestar: async () => { try { await Loja.avisos.testar(); S.avTeste = 'Mandei. Deve chegar em alguns segundos.'; clearTimeout(_avEspera); _avEspera = setTimeout(() => { S.avTeste = 'Ainda não chegou. Tente de novo; se continuar, falta terminar os avisos no Supabase.'; if (vista() === 'avisos') desenhar(); }, 25000); } catch (e) { avisar(e.message); } desenhar(); },
+  lista: d => { S.lista = d.id || ''; if (d.ir) irPara(d.ir); else desenhar(); },
+  reservar: d => { const m = D().meta[d.id], tira = m.res?.p === eu(); if ($('#folha').open) $('#folha').close(); avisar(tira ? 'Presente cancelado.' : `Combinado! ${nomeP(m.quem)} não vai saber pelo app.`, Loja.salvar([['meta', d.id, { ...m, res: tira ? null : { p: eu(), em: Date.now() } }]])); },
+  minhacor: d => Loja.salvar([['pessoa', eu(), { ...D().pessoa[eu()], cor: +d.n }]]),
+  semfoto: () => avisar('Foto retirada.', Loja.salvar([['pessoa', eu(), { ...D().pessoa[eu()], foto: null }]])),
   comprei: (d, b) => { b.checked = false; folha('comprei', { id: d.id }); },
   naocomprei: d => { const m = D().meta[d.id]; avisar('Voltou para a lista. O lançamento da compra continua no Extrato.', Loja.salvar([['meta', d.id, { ...m, feito: null }]])); },
   cen: d => { S.cen = +d.n ? Math.max(-24, Math.min(12, (S.cen || 0) + +d.n)) : 0; desenhar(); },
@@ -167,6 +171,7 @@ document.addEventListener('input', e => {
 document.addEventListener('focusin', e => { const f = e.target.form; if (atual?.spec.teclado && f && (e.target.matches('#v,.in,textarea') || e.target.type === 'file')) f.classList.toggle('digitando', e.target.id === 'v'); });
 document.addEventListener('change', async e => {
   const i = e.target, a = i.dataset.a, f0 = i.files?.[0];
+  if (i.id === 'arqperfil') { try { const foto = await fotoPerfil(f0); avisar('Foto salva.', Loja.salvar([['pessoa', eu(), { ...D().pessoa[eu()], foto }]])); } catch (x) { $('#perro').textContent = x.message; } i.value = ''; return; }
   if (i.id === 'arqhol') {
     const p = $('#holp'), bar = p.querySelector('i'), st = p.querySelector('p'), er = $('#holerro'); er.textContent = ''; p.hidden = false; $('#holr').textContent = 'Lendo…'; i.disabled = true; st.textContent = 'Abrindo o leitor. Na primeira vez demora um pouco.';
     try { const r = await Holerite.ler(f0, pessoas(), q => { bar.style.width = q * 100 + '%'; st.textContent = `Lendo… ${Math.round(q * 100)}%`; }); if (vista() === 'holerite') folha('holerite', { r }); } catch (x) { er.textContent = x.message; }
@@ -190,6 +195,12 @@ document.addEventListener('change', async e => {
     try { const j = JSON.parse(await f0.text()); if (j.app !== 'casa-em-dia') throw 0; S.copia = TIPOS.flatMap(t => Object.entries(j.dados[t] || {}).map(([id, d]) => [t, id, d])); folha('confirma', { t: 'Voltar esta cópia?', p: `São ${S.copia.length} itens. O que já existe com o mesmo código volta a ser como na cópia; o que foi criado depois continua.`, bt: 'Restaurar', f: 'copia' }); } catch { avisar('Esse arquivo não é uma cópia do Juntin.'); } i.value = '';
   }
 });
+// Foto do perfil: recorta no meio e deixa pequena, para ir junto com os dados
+async function fotoPerfil(arq) {
+  let img; try { img = await createImageBitmap(arq, { imageOrientation: 'from-image' }); } catch { throw new Error('Não consegui abrir essa foto. Tente em JPG.'); }
+  const n = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 240; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 240); x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (img.width - n) / 2, Math.max(0, (img.height - n) * .4), n, n, 0, 0, 240, 240); return c.toDataURL('image/jpeg', .8);
+}
 async function encolher(arq) {
   let img; try { img = await createImageBitmap(arq); } catch { throw new Error('Não consegui abrir essa foto. Tente em JPG.'); }
   const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);

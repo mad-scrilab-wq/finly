@@ -60,7 +60,9 @@ const cartoes = () => Object.entries(D().cartao).map(([id, c]) => ({ id, ...c })
 // As cores de contas, cartões e pessoas ficam em temas.css (--c0 a --c7), para cada tema poder suavizar
 const CORES = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `var(--c${i})`);
 const cor = n => CORES[(n || 0) % CORES.length] || CORES[0];
-const bola = id => { if (id === 'casa') return h`<span class="bola" style="background:var(--cx);color:var(--lnk)">${ic('casa')}</span>`; const p = D().pessoa[id]; return h`<span class="bola" style="background:${cor(p?.cor)}" aria-hidden="true">${(p?.nome || '?')[0].toUpperCase()}</span>`; };
+// A foto do perfil é pequena e vai junto com os dados da pessoa
+const FOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+const bola = id => { if (id === 'casa') return h`<span class="bola" style="background:var(--cx);color:var(--lnk)">${ic('casa')}</span>`; const p = D().pessoa[id]; if (FOTO.test(p?.foto || '')) return h`<img class="bola" src="${p.foto}" alt="" style="border-color:${cor(p.cor)}">`; return h`<span class="bola" style="background:${cor(p?.cor)}" aria-hidden="true">${(p?.nome || '?')[0].toUpperCase()}</span>`; };
 // Dias em que a família recebe e paga as contas
 const diasPagar = () => (D().config.casa?.pagar || '').split(',').filter(x => x === 'u' || (+x >= 1 && +x <= 31));
 const nomeDia = x => x === 'u' ? '5º dia útil' : `dia ${x}`;
