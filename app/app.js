@@ -102,6 +102,7 @@ const A = {
   avdesligar: async () => { try { await Loja.avisos.desligar(); guarda.por('sem-avisos', 1); } catch (e) { avisar(e.message); } await verAvisos(); },
   avdepois: () => { guarda.por('sem-avisos', 1); desenhar(); avisar('Tudo bem. Para ligar depois, abra Mais e Avisos.'); },
   avtestar: async () => { try { await Loja.avisos.testar(); S.avTeste = 'Mandei. Deve chegar em alguns segundos.'; clearTimeout(_avEspera); _avEspera = setTimeout(() => { S.avTeste = 'Ainda não chegou. Tente de novo; se continuar, falta terminar os avisos no Supabase.'; if (vista() === 'avisos') desenhar(); }, 25000); } catch (e) { avisar(e.message); } desenhar(); },
+  grupo: d => { const g = guarda.ler('grupos') || {}, novo = {}; for (const k in g) if (k >= hoje()) novo[k] = g[k]; novo[d.k] = !d.on; guarda.por('grupos', novo); desenhar(); },
   exemplo: () => { Loja.comecarExemplo(); trocarTema(document.documentElement.dataset.tema); irPara('inicio'); scrollTo(0, 0); },
   sairexemplo: async () => { try { await Loja.carregar(); irPara('inicio'); } catch (e) { avisar(e.message); } },
   sair: () => folha('confirma', { t: 'Sair do app?', p: 'Para voltar, você vai precisar do e-mail e da senha.', bt: 'Sair', f: 'sair' }),

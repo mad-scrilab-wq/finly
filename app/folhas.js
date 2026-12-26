@@ -187,7 +187,9 @@ function salvarLanc(f, a, o) {
     if (E.qd.value === 'n') { l.semdia = true; l.pago = false; }
     ops.push(['lanc', novoId(), l]);
     if (a.compras) for (const id of a.compras) ops.push(['compra', id, null]);
-    return fechar(`${nome}, ${reais(v)}. Salvo!`, Loja.salvar(ops));
+    const desfaz = Loja.salvar(ops), vale = t === 'out' && base.pago && D().conta[base.acc]?.tipo === 'vale' && D().conta[base.acc]; // gastou no voucher: diz quanto ficou
+    const resta = vale && Calc.saldos(D(), occ(), null, false)[base.acc];
+    return fechar(vale ? `${nome}, ${reais(v)}. ${resta >= 0 ? `Restam ${reais(resta)} no ${vale.nome}.` : `Passou ${reais(-resta)} do que tinha no ${vale.nome}.`}` : `${nome}, ${reais(v)}. Salvo!`, desfaz);
   }
   const b = D().lanc[a.id], i = o.i, fica = { por: b.por, em: b.em, orig: b.orig, ext: b.ext, divida: b.divida }, auto = !!E.auto?.checked && !base.card, varia = !!E.varia?.checked && !base.card, semdia = !!b.semdia && base.d === o.d;
   if (!b.rep) ops.push(['lanc', a.id, { ...base, ...fica }]);

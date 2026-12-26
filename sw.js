@@ -1,5 +1,5 @@
 // Guarda só a "casca" do app (telas e desenhos), nunca os dados. Sempre tenta a versão nova primeiro.
-const NOME = 'finly-6';
+const NOME = 'finly-7';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NOME).map(n => caches.delete(n)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

@@ -21,7 +21,7 @@ function occ(ate) {
   if (!_occ || _chave !== c) { _occ = Calc.abrir(D(), m); _chave = c; }
   return _occ;
 }
-const acheOcc = (id, i) => { const o = occ().find(x => x.id === id && x.i === +i); if (o || !D().lanc[id]) return o; return Calc.abrir({ ...D(), lanc: { [id]: D().lanc[id] } }, '2099-12').find(x => x.i === +i); };
+const acheOcc = (id, i) => { const o = occ().find(x => x.id === id && x.i === +i); if (o?.v0) return { ...o, v: o.v0 }; if (o || !D().lanc[id]) return o; return Calc.abrir({ ...D(), lanc: { [id]: D().lanc[id] } }, '2099-12').find(x => x.i === +i); };
 
 // Dinheiro
 const _r = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

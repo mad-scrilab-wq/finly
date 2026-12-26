@@ -24,7 +24,8 @@ const lista = l => h`<ul class="lista">${l}</ul>`;
 const aVencer = O => O.filter(o => !Calc.feito(o) && !o.card && !o.varia && o.t !== 'ac' && o.d <= hoje()); // o que varia pergunta o valor, um por um
 
 const vales = () => contas(c => c.tipo === 'vale');
-const linhaVale = (c, v) => h`<li><button class="li" style="text-align:left" data-a="folha" data-f="verconta" data-id="${c.id}"><span class="ic" style="background:${cor(c.cor)};color:var(--cc)">${ic('comida')}</span><span class="tx"><b>${c.nome}</b><small>Mercado e restaurante</small></span><span class="num ${v < 0 && 'neg'}">${din(v)}</span></button></li>`;
+const gastoVale = id => occ().reduce((t, o) => t + (o.t === 'out' && o.acc === id && !o.card && o.pago && Calc.mesDe(o.d) === mesAtual() ? o.v : 0), 0);
+const linhaVale = (c, v) => h`<li><button class="li" style="text-align:left" data-a="folha" data-f="verconta" data-id="${c.id}"><span class="ic" style="background:${cor(c.cor)};color:var(--cc)">${ic('comida')}</span><span class="tx"><b>${c.nome}</b><small>${c.gasto === undefined ? 'Mercado e restaurante' : c.gasto > 0 ? `Usaram ${din(c.gasto)} este mês` : 'Nada usado este mês'}</small></span><span class="num ${v < 0 && 'neg'}">${din(v)}</span></button></li>`;
 
 // Contas que não podem atrasar: avisa 5 dias antes, e avisa já se o dia de pagar cair depois do vencimento
 function urgentes() {
@@ -42,6 +43,16 @@ function semanais(p) {
 }
 const linhaSemanal = s => linhaPagar(s.o.desc || cat(s.o.cat).nome, [`${s.l.length} ${s.l.length === 1 ? 'vez' : 'vezes'}${s.igual && s.l.length > 1 ? ` de ${din(s.l[0].v)}` : ''}`, s.o.quem && nomeP(s.o.quem)].filter(Boolean).join(' · '), s.tot, h`<button class="bt" data-a="pagogrupo" data-l="${s.l.map(o => o.chave).join(' ')}" aria-label="Paguei ${s.o.desc}, ${s.l.length} vezes">Paguei</button>`, `data-a="vezes" data-l="${esc(s.l.map(o => o.chave).join(' '))}"`);
 
+// Quanto das contas do mês já foi pago. Sem contas neste mês, mostra o próximo.
+function jaPago(O) {
+  let m = mesAtual(), a = Calc.andamento(D(), O, m); if (!a.n) { m = Calc.somaMes(m, 1); a = Calc.andamento(D(), occ(m), m); } if (!a.n) return '';
+  const fim = a.pagas === a.n;
+  return h`<section class="faixa japago" aria-label="Contas de ${MESES[m.slice(5) - 1]}"><div class="linha2"><h2>Contas de ${MESES[m.slice(5) - 1]}</h2><b class="num ${fim && 'pos'}">${a.pct}% pagas</b></div>${barrinha(a.pct)}
+  <p class="mut">${fim ? 'Tudo pago. Podem descansar!' : h`${a.pagas === 0 ? `Nenhuma das ${a.n} foi paga ainda` : `${a.pagas} de ${a.n} já ${a.pagas === 1 ? 'foi paga' : 'foram pagas'}`} · faltam ${din(a.total - a.pago)}`}</p></section>`;
+}
+// Cada período da lista abre e fecha; o aparelho lembra. De início, só o primeiro fica aberto.
+const aberto = (k, i) => (guarda.ler('grupos') || {})[k] ?? i === 0;
+
 // A pagar: todas as contas dos próximos pagamentos, juntas e separadas por dia
 const linhaPagar = (nome, sub, v, bt, abre, edita) => h`<li><div class="li pg"><button class="toque" ${cru(abre)}><span class="tx"><b>${nome}</b>${sub && h`<small class="${/não pode atrasar|^atrasada/.test(sub) && 'neg'}">${sub}</small>`}</span>${!edita && h`<span class="num">${din(v)}</span>`}</button>${edita && h`<button class="num vale" ${cru(edita)} aria-label="Mudar o valor de ${nome}, ${din(v)}">${din(v)}</button>`}${bt}</div></li>`;
 function aPagar(venceu) {
@@ -49,10 +60,11 @@ function aPagar(venceu) {
   if (!l.length) return secao('A pagar', h`<p class="nada">Nenhuma conta à frente. As contas fixas que vocês cadastrarem aparecem aqui.</p>`, h`<button class="lk" data-a="fixa">${ic('plus')}Conta fixa</button>`);
   const ruim = com && l.find(p => p.menor < 0), n = semDia().length;
   return secao('A pagar', h`${ruim && avisoP(ruim)}${n > 0 && com && h`<a class="lk" href="#pagar">${n === 1 ? '1 conta sem dia definido' : `${n} contas sem dia definido`}${ic('dir')}</a>`}
-  ${l.map(p => {
+  ${l.map((p, gi) => {
+    const ab = aberto(p.prox, gi), qt = p.itens.filter(x => x.v < 0 && x.o?.rep?.k !== 's').length + semanais(p).length;
     const ct = p.itens.filter(x => x.v < 0 && x.o?.rep?.k !== 's').sort((a, b) => !!b.o?.forte - !!a.o?.forte || (a.d < b.d ? -1 : a.d > b.d ? 1 : a.v - b.v)); // as que não podem atrasar vêm primeiro
-    return h`<div class="grupo"><h3>${com && p.recebe ? Maiu(quando(p.de)) : `Até ${dm(p.ate)}`}</h3><b class="num">${din(p.sai)}</b></div>
-    ${lista([ct.map(x => { if (x.fatura) return linhaPagar('Fatura ' + D().cartao[x.fatura.card].nome, 'vence ' + dm(x.fatura.vence), x.fatura.falta, h`<button class="bt" data-a="folha" data-f="fatura" data-id="${x.fatura.card}" data-m="${x.fatura.inv}">Paguei</button>`, `data-a="verfatura" data-id="${esc(x.fatura.card)}" data-m="${esc(x.fatura.inv)}"`);
+    return h`<h3 class="grupo"><button id="gr-${p.prox}" data-a="grupo" data-k="${p.prox}" data-on="${ab ? 1 : ''}" aria-expanded="${ab ? 'true' : 'false'}">${ic('baixo')}<span>${com && p.recebe ? Maiu(quando(p.de)) : `Até ${dm(p.ate)}`}<small>${qt === 1 ? '1 item' : `${qt} itens`}</small></span><b class="num">${din(p.sai)}</b></button></h3>
+    ${ab && lista([ct.map(x => { if (x.fatura) return linhaPagar('Fatura ' + D().cartao[x.fatura.card].nome, 'vence ' + dm(x.fatura.vence), x.fatura.falta, h`<button class="bt" data-a="folha" data-f="fatura" data-id="${x.fatura.card}" data-m="${x.fatura.inv}">Paguei</button>`, `data-a="verfatura" data-id="${esc(x.fatura.card)}" data-m="${esc(x.fatura.inv)}"`);
       const o = x.o, parc = o.rep?.k === 'p' && `${(o.rep.off || 0) + o.i + 1} de ${o.rep.tot || o.rep.n}`, ve = Calc.vencimento(o), sub = [ve < hoje() ? 'atrasada, ' + dm(ve) : o.venc ? 'vence ' + dm(ve) : o.d !== p.de && dm(o.d), o.forte && 'não pode atrasar', parc, o.varia && 'valor varia', o.quem && nomeP(o.quem)].filter(Boolean).join(' · ');
       return linhaPagar(o.desc || cat(o.cat).nome, sub, o.v, o.auto ? h`<small class="mut">automático</small>` : h`<button class="bt" id="pg-${o.chave}" data-a="pago" data-id="${o.id}" data-i="${o.i}" aria-label="Paguei ${o.desc || cat(o.cat).nome}">Paguei</button>`, `data-a="lanc" data-id="${esc(o.id)}" data-i="${o.i}"`, `data-a="folha" data-f="valor" data-id="${esc(o.id)}" data-i="${o.i}"`); }),
       semanais(p).map(linhaSemanal)])}
@@ -76,11 +88,12 @@ T.inicio = () => {
   <div class="corpo meio"><div class="verbos"><button data-a="novo" data-t="out">${ic('desce')}Gastei</button><button data-a="novo" data-t="in">${ic('sobe')}Recebi</button><button data-a="novo" data-t="tr">${ic('troca')}Transferi</button></div>
   ${!Loja.demo && !guarda.ler('sem-passos') && primeirosPassos()}
   ${Loja.avisos && !Loja.demo && S.avisos === 'desligado' && !guarda.ler('sem-avisos') && h`<div class="faixa"><b>Quer que eu te lembre?</b><p class="mut">Eu aviso quando uma conta estiver perto de vencer e pergunto dos gastos do dia.</p><div class="bts"><button class="bt forte" data-a="avligar">${ic('sino')}Ligar avisos</button><button class="bt" data-a="avdepois">Agora não</button></div></div>`}
+  ${temConta && jaPago(O)}
   <div class="duas">
   ${temConta && urgentes()}
   ${temConta && aPagar(venceu)}
   ${temConta && aReceber()}
-  ${vales().length > 0 && secao('Vouchers', lista(vales().map(c => linhaVale(c, Calc.saldos(D(), O, null, false)[c.id]))))}
+  ${vales().length > 0 && secao('Vouchers', lista(vales().map(c => linhaVale({ ...c, gasto: gastoVale(c.id) }, Calc.saldos(D(), O, null, false)[c.id]))))}
   ${conf.length > 0 && secao(conf.length > 1 ? `${conf.length} para conferir` : '1 para conferir', h`${lista(conf.slice(0, 5).map(o => linha(o, { data: true, conf: true })))}`, conf.length > 1 && h`<button class="lk" data-a="conferido">Está tudo certo</button>`, 'inteira')}
   ${temConta && Object.values(D().lanc).some(l => l.rep) && secao('Próximos meses', lista(Calc.proximos(D(), occ(Calc.somaMes(m, 3)), hoje(), 3).map(linhaPrev)), h`<a class="lk" href="#previsao">Ver tudo</a>`)}
   ${(r.entrou > 0 || r.saiu > 0) && secao(Maiu(MESES[m.slice(5) - 1]), h`<div class="par2"><div><span>Entrou</span><b class="num">${din(r.entrou)}</b>${barrinha(r.entrou / max * 100)}</div><div><span>Saiu</span><b class="num">${din(r.saiu)}</b>${barrinha(r.saiu / max * 100, 1)}</div></div>

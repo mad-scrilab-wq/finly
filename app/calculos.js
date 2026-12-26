@@ -53,8 +53,32 @@ const Calc = (() => {
         });
       }
     }
-    return out.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.em || 0) - (a.em || 0) || (a.chave < b.chave ? 1 : -1));
+    return abater(D, out, h).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.em || 0) - (a.em || 0) || (a.chave < b.chave ? 1 : -1));
   }
+  // Voucher: o gasto lançado na hora desconta do que estava previsto para aquele mês, sem contar duas vezes.
+  // O previsto que sobrou de um mês que já acabou deixa de contar. v0 guarda o valor combinado.
+  function abater(D, occ, h) {
+    const vale = o => o.t === 'out' && !o.card && D.conta[o.acc]?.tipo === 'vale', gasto = {}, m0 = mesDe(h);
+    for (const o of occ) if (vale(o) && !o.rep && o.pago) gasto[o.acc + mesDe(o.d)] = (gasto[o.acc + mesDe(o.d)] || 0) + o.v;
+    const prev = occ.filter(o => vale(o) && o.rep && !o.pago && (mesDe(o.d) < m0 || gasto[o.acc + mesDe(o.d)])).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.chave < b.chave ? -1 : 1), some = new Set();
+    for (const o of prev) { const k = o.acc + mesDe(o.d), x = mesDe(o.d) < m0 ? o.v : Math.min(o.v, gasto[k]); if (x === o.v) some.add(o); else { o.v0 = o.v; o.v -= x; } if (mesDe(o.d) >= m0) gasto[k] -= x; }
+    return some.size ? occ.filter(o => !some.has(o)) : occ;
+  }
+
+  // Quanto das contas do mês já foi pago. Conta é o que é fixo, parcelado, marcado para depois ou fatura;
+  // gasto do dia a dia, gasto semanal e voucher ficam de fora.
+  function andamento(D, occ, m) {
+    const r = { n: 0, pagas: 0, total: 0, pago: 0 }, soma = (v, ok) => { r.n++; r.total += v; if (ok) { r.pagas++; r.pago += v; } };
+    for (const o of occ) {
+      if (o.t !== 'out' || o.card || mesDe(o.d) !== m || D.conta[o.acc]?.tipo === 'vale') continue;
+      if (o.rep ? o.rep.k === 's' : o.pago && o.em > 1e12 && o.d <= dataDe(o.em)) continue;
+      soma(o.v, o.pago);
+    }
+    const F = faturas(D, occ);
+    for (const c in F) { const x = F[c][m]; if (x && x.total > 0) soma(x.total, x.pago >= x.total); }
+    r.pct = r.n ? Math.floor(r.pagas / r.n * 100) : 0; return r;
+  }
+  const dataDe = ms => { const t = new Date(ms); return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`; };
 
   // Quanto cada lançamento mexe em cada conta
   function efeito(o) {
@@ -240,6 +264,6 @@ const Calc = (() => {
     return r;
   }
 
-  return { hoje, mesDe, somaMes, diasNoMes, diaDe, somaDia, fimMes, quintoUtil, dataRep, faturaDe, fechaEm, abrir, efeito, feito, saldos, total, faturas, fatura, abertaDe, limiteUsado, faturasDevidas, previsao, dias, vencimento, proxPagar, periodos, proximos, partes, dividido, mes, acertos, dividaFalta, patrimonio };
+  return { hoje, mesDe, somaMes, diasNoMes, diaDe, somaDia, fimMes, quintoUtil, dataRep, faturaDe, fechaEm, abrir, andamento, efeito, feito, saldos, total, faturas, fatura, abertaDe, limiteUsado, faturasDevidas, previsao, dias, vencimento, proxPagar, periodos, proximos, partes, dividido, mes, acertos, dividaFalta, patrimonio };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;
