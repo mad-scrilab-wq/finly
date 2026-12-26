@@ -14,6 +14,7 @@
     const e = erro('Algo deu errado. Tente de novo.', x.status, x.status >= 500 || x.status === 429);
     e.cod = j?.error_code || j?.code || '';
     if (e.cod === 'PT422') { e.message = j.message; e.http = +j.details || 422; } // recado escrito em banco.sql
+    if (e.cod === 'PGRST202') e.message = 'Falta atualizar o banco no Supabase. O passo a passo está no guia.';
     throw e;
   }
   // Troca o passe antes de vencer. Outra aba pode já ter trocado: olha o que está guardado.
@@ -56,7 +57,36 @@
     'chave-criar': async c => ({ ...await rpc('chave_criar', c), mcp: base() + '/functions/v1/muse/mcp', api: base() + '/functions/v1/muse/openapi' }),
     'chave-apagar': c => rpc('chave_apagar', c),
     async senha(c) { const { email } = Loja.eu; try { await entrar(email, c.atual); } catch (e) { throw e.rede ? e : erro('A senha atual não confere.', 422); } if ((c.nova || '').length < 8) throw erro('A senha precisa ter pelo menos 8 caracteres.', 422); await auth('user', { password: c.nova }, { token: ses.a, metodo: 'PUT' }); },
-    async sair() { const t = ses?.a; guardar(null); if (t) await http('/auth/v1/logout', {}, { token: t }).catch(() => {}); },
+    async sair() { await Loja.avisos.desligar().catch(() => {}); const t = ses?.a; guardar(null); if (t) await http('/auth/v1/logout', {}, { token: t }).catch(() => {}); },
+  };
+  // Avisos no celular (Web Push)
+  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const iphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const app = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const inscricao = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  Loja.avisos = {
+    async estado() {
+      if (iphone() && !app()) return 'baixar';
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'naoda';
+      if (Notification.permission === 'denied') return 'bloqueado';
+      const i = Notification.permission === 'granted' && await inscricao(); if (!i) return 'desligado';
+      return (await rpc('avisos_estado', { endpoint: i.endpoint })).ligado ? 'ligado' : 'desligado';
+    },
+    async ligar() {
+      if (await Notification.requestPermission() !== 'granted') throw erro('Sem a permissão do celular, não consigo avisar.', 422);
+      const reg = await navigator.serviceWorker.ready; let { publica } = await rpc('avisos_estado', { endpoint: '' });
+      if (!publica) { // primeira vez na casa: cria a assinatura que identifica os avisos do Finly
+        const par = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), k = await crypto.subtle.exportKey('jwk', par.privateKey);
+        publica = (await rpc('avisos_chaves', { publica: b64(await crypto.subtle.exportKey('raw', par.publicKey)), privada: { kty: k.kty, crv: k.crv, x: k.x, y: k.y, d: k.d } })).publica;
+      }
+      let i = await reg.pushManager.getSubscription();
+      if (i?.options?.applicationServerKey && b64(i.options.applicationServerKey) !== publica) { await i.unsubscribe(); i = null; }
+      try { i ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(publica) }); } catch { throw erro('O celular não deixou ligar os avisos. Tente de novo.', 422); }
+      const j = i.toJSON(); await rpc('avisos_ligar', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, funcao: base() + '/functions/v1/muse/avisos', site: endereco() });
+    },
+    async desligar() { const i = await inscricao(); if (i) { await rpc('avisos_desligar', { endpoint: i.endpoint }); await i.unsubscribe(); } },
+    async testar() { const i = await inscricao(); await rpc('avisos_testar', { endpoint: i?.endpoint || '' }); },
   };
   Loja.pedir = async function (r, corpo, opc = {}) {
     const [acao, desde] = r.split('&desde=');

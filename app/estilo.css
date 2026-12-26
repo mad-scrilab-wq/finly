@@ -156,7 +156,7 @@ select option,select optgroup{background:var(--bg);color:var(--ink)}
 /* Superfícies: fundo suave com duas manchas de cor, cartões claros e sombra macia (base: BNG TaskFlow) */
 :root{--alto:6px 8px 20px var(--sh),-5px -5px 14px var(--sl);--baixo:3px 4px 10px var(--sh),-3px -3px 8px var(--sl);--dentro:inset 2px 3px 6px var(--sh),inset -2px -2px 5px var(--sl)}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(1100px circle at 12% -10%,var(--b1),transparent 60%),radial-gradient(900px circle at 110% 15%,var(--b2),transparent 55%),var(--bg)}
-html{background:var(--bg)}body{background:none}
+html{background:var(--sf)}body{background:none}
 h1,h2,h3{color:var(--tit)}
 .demo{background:none;color:var(--mut);padding-bottom:0}
 .topo{background:none;color:var(--ink);padding-bottom:4px}.topo h1{font-size:30px}.topo :focus-visible{outline-color:var(--lnk)}

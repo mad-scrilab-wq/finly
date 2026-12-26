@@ -275,6 +275,63 @@ const CATEGORIAS = /*json*/[
   {"id":"outrosin","nome":"Outros recebimentos","tipo":"in","icone":"outros","pistas":""}
 ]/*fim*/;
 
+/* O que avisar em cada hora do dia. Função pura: usada pelo servidor que manda as notificações e pelos testes.
+   Manhã: contas. Tarde (15h): cobra o que é de hoje, o que venceu e o que não pode atrasar. Noite: lembrete de anotar os gastos. */
+const Avisos = (() => {
+  const C = typeof module !== 'undefined' && module ? require('./calculos.js') : Calc;
+  const din = v => 'R$ ' + (Math.abs(v) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const dm = d => +d.slice(8) + '/' + d.slice(5, 7);
+  const TARDE = 15, PADRAO = { contas: true, diario: true, manha: 9, noite: 20 };
+  const falta = (a, b) => Math.round((Date.parse(b + 'T12:00Z') - Date.parse(a + 'T12:00Z')) / 864e5);
+  const lista = l => l.slice(0, 3).map(x => `${x.nome} ${din(x.v)}`).join(', ') + (l.length > 3 ? ` e mais ${l.length - 3}` : '');
+  const soma = l => l.reduce((t, x) => t + x.v, 0);
+  const nomes = l => l.length === 1 ? l[0].nome : `${l.length} contas`;
+
+  // Contas da casa e as da própria pessoa. Ficam de fora os gastos semanais, como ônibus, e o que ainda não tem dia.
+  function contas(D, occ, h, eu) {
+    const r = occ.filter(o => o.t === 'out' && !o.pago && !o.card && !o.semdia && o.rep?.k !== 's' && D.conta[o.acc]?.tipo !== 'vale' && (!o.quem || o.quem === eu))
+      .map(o => ({ nome: o.desc || 'Conta', v: o.v, d: o.d, vence: C.vencimento(o), real: !!o.venc, forte: !!o.forte }));
+    for (const x of C.faturasDevidas(D, C.faturas(D, occ), C.somaDia(h, 4), h)) r.push({ nome: 'Fatura ' + D.cartao[x.card].nome, v: x.falta, d: x.vence, vence: x.vence, real: true, forte: false });
+    return r.sort((a, b) => b.forte - a.forte || (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : b.v - a.v));
+  }
+
+  // hora: 0 a 23, no horário de Brasília. diaDe: transforma "em" (milissegundos) no dia de Brasília.
+  function mensagens(D, h, hora, eu, diaDe) {
+    const p = { ...PADRAO, ...D.pessoa[eu]?.avisos }, r = [], occ = C.abrir(D, C.mesDe(C.somaDia(h, 5)), h);
+    if (p.contas && (hora === p.manha || hora === TARDE)) {
+      const l = contas(D, occ, h, eu);
+      // "real" é o vencimento do boleto; as outras têm só o dia em que a família combinou de pagar
+      const venceu = l.filter(x => x.real && x.vence < h), hj = l.filter(x => x.real && x.vence === h), resto = l.filter(x => !(x.real && x.vence <= h)), pagar = resto.filter(x => x.d === h), espera = resto.filter(x => x.d < h);
+      const forte = x => x.some(y => y.forte) ? ' Não pode atrasar.' : '';
+      if (hora === p.manha) {
+        if (venceu.length) r.push({ tag: 'venceu', t: venceu.length === 1 ? `${venceu[0].nome} venceu dia ${dm(venceu[0].vence)}` : `${venceu.length} contas já venceram`, b: `Falta pagar ${lista(venceu)}. Se já pagou, toque em “Paguei”.`, ir: 'inicio' });
+        if (hj.length) r.push({ tag: 'hoje', t: hj.length === 1 ? `Vence hoje: ${hj[0].nome}` : `Vencem hoje: ${hj.length} contas`, b: `${lista(hj)}.${forte(hj)}`, ir: 'inicio' });
+        if (pagar.length) r.push({ tag: 'pagar', t: 'Hoje é dia de pagar', b: `${nomes(pagar)}, ${din(soma(pagar))}${pagar.length > 1 ? ': ' + lista(pagar) : ''}.${forte(pagar)}`, ir: 'pagar' });
+        if (espera.length) { const q = espera.filter(x => x.real).sort((a, b) => a.vence < b.vence ? -1 : 1)[0]; r.push({ tag: 'espera', t: `Ainda falta pagar ${nomes(espera)}`, b: `${lista(espera)}.${q ? ` ${espera.length > 1 ? q.nome + ' vence' : 'Vence'} ${falta(h, q.vence) === 1 ? 'amanhã' : 'dia ' + dm(q.vence)}.` : ''}${forte(espera)} Se já pagou, toque em “Paguei”.`, ir: 'inicio' }); }
+        for (const n of [1, 3]) {
+          const x = l.filter(y => y.d > h && falta(h, y.d < y.vence ? y.d : y.vence) === n);
+          if (x.length) r.push({ tag: 'perto' + n, t: n === 1 ? `Amanhã: ${nomes(x)} para pagar` : `Daqui a 3 dias: ${nomes(x)}`, b: `Separe ${din(soma(x))}${x.length > 1 ? ': ' + lista(x) : ''}.`, ir: 'pagar' });
+        }
+        const cai = occ.filter(o => o.t === 'in' && !o.pago && !o.semdia && o.d <= h && [0, 1, 3].includes(falta(o.d, h)) && (!o.quem || o.quem === eu)).map(o => ({ nome: o.desc || 'Dinheiro', v: o.v }));
+        if (cai.length) r.push({ tag: 'caiu', t: 'O dinheiro já caiu?', b: `${lista(cai)}. Quando cair, toque em “Recebi”.`, ir: 'inicio' });
+      } else {
+        const x = l.filter(y => (y.real && y.vence <= h) || y.d === h || (y.forte && y.d < h));
+        if (x.length) r.push({ tag: 'tarde', t: `Já pagou ${nomes(x)}?`, b: `Falta ${lista(x)}.${forte(x)} Se já pagou, toque em “Paguei”.`, ir: 'inicio' });
+      }
+    }
+    if (p.diario && hora === p.noite) {
+      const nome = D.pessoa[eu]?.nome || '', n = Object.values(D.lanc).filter(o => o.t === 'out' && o.por === eu && o.em > 1e12 && !o.rep && diaDe(o.em) === h).length;
+      const sem = occ.filter(o => o.t === 'out' && !o.pago && o.rep?.k === 's' && o.d === h && (!o.quem || o.quem === eu)).map(o => ({ nome: o.desc, v: o.v }));
+      const t = [`Oi, ${nome}! Gastou alguma coisa hoje?`, `${nome}, teve algum gasto hoje?`, `Oi, ${nome}! Como foram os gastos hoje?`][+h.slice(8) % 3];
+      const b = n ? `Você já anotou ${n === 1 ? '1 gasto' : n + ' gastos'} hoje. Faltou algum?` : 'Não esquece de colocar no Finly. Leva um minutinho.';
+      r.push({ tag: 'diario', t, b: b + (sem.length ? ` Hoje tinha ${lista(sem)}: se gastou, toque em “Paguei”.` : ''), ir: 'novo' });
+    }
+    return r;
+  }
+  return { mensagens, contas, PADRAO, TARDE };
+})();
+if (typeof module !== 'undefined' && module) module.exports = Avisos;
+
 // O que o Muse (ou outro assistente com a chave) pode fazer: lançar, consultar, anotar dívida e lista de compras.
 // Dois jeitos de chamar: .../muse/mcp (servidor MCP) e .../muse/<acao> (API comum; descrição em .../muse/openapi).
 class Aviso extends Error { constructor(m, http = 422) { super(m); this.http = http; } }
@@ -379,6 +436,42 @@ async function fazer(chave, acao, a) {
   }
 }
 
+// ===== Avisos no celular: o relógio do banco chama de hora em hora, com um segredo que só o banco conhece =====
+const u8 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const txt = s => new TextEncoder().encode(s), cola = (...p) => Uint8Array.from(p.flatMap(x => [...x]));
+async function hkdf(sal, chave, info, n) { const k = await crypto.subtle.importKey('raw', chave, 'HKDF', false, ['deriveBits']); return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: sal, info }, k, n * 8)); }
+// Só o celular da pessoa consegue ler o aviso (RFC 8291)
+async function cifrar(msg, p256dh, auth) {
+  const dele = u8(p256dh), par = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), meu = new Uint8Array(await crypto.subtle.exportKey('raw', par.publicKey));
+  const comum = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', dele, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, par.privateKey, 256));
+  const ikm = await hkdf(u8(auth), comum, cola(txt('WebPush: info\0'), dele, meu), 32), sal = crypto.getRandomValues(new Uint8Array(16));
+  const k = await crypto.subtle.importKey('raw', await hkdf(sal, ikm, txt('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['encrypt']);
+  const c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: await hkdf(sal, ikm, txt('Content-Encoding: nonce\0'), 12) }, k, cola(txt(msg), [2]));
+  return cola(sal, [0, 0, 16, 0, 65], meu, new Uint8Array(c));
+}
+async function assinar(endpoint, r) {
+  const k = await crypto.subtle.importKey('jwk', { ...r.privada, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const t = b64u(txt('{"typ":"JWT","alg":"ES256"}')) + '.' + b64u(txt(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: r.site })));
+  return `vapid t=${t}.${b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, txt(t)))}, k=${r.publica}`;
+}
+async function mandarAvisos(b) {
+  if (typeof b.segredo !== 'string') throw new Aviso('Chamada não autorizada.', 401);
+  const teste = Number.isInteger(b.teste) ? b.teste : null, r = await rpc('avisos_pegar', { segredo: b.segredo, teste });
+  const dia = q => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(q)), agora = b.agora ? Date.parse(b.agora) : Date.now();
+  const hora = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date(agora)), foi = [], fora = [];
+  await Promise.all(r.gente.map(async g => {
+    let l = [{ tag: 'teste', t: 'Avisos ligados!', b: 'É assim que o Finly vai te lembrar das contas e dos gastos.', ir: 'avisos' }];
+    if (!teste) { const D = Object.fromEntries(['pessoa', 'conta', 'cartao', 'categoria', 'orcamento', 'meta', 'divida', 'mesada', 'compra', 'config', 'lanc'].map(t => [t, r.casas[g.casa]?.[t] || {}])); l = Avisos.mensagens(D, dia(agora), hora, g.pessoa, dia); }
+    for (const m of l) try {
+      const x = await fetch(g.endpoint, { method: 'POST', redirect: 'manual', headers: { Authorization: await assinar(g.endpoint, r), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '14400', Urgency: 'high' }, body: await cifrar(JSON.stringify(m), g.p256dh, g.auth) });
+      await x.body?.cancel(); foi.push(x.status); if (x.status === 404 || x.status === 410) { fora.push(g.id); break; }
+    } catch (e) { console.error('aviso', e?.message); foi.push(0); }
+  }));
+  if (fora.length) await rpc('avisos_limpar', { segredo: b.segredo, ids: fora });
+  return { mandados: foi };
+}
+
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-api-key, content-type, mcp-protocol-version, mcp-session-id', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (x, status = 200, h = {}) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, ...h } });
 function openapi() {
@@ -408,6 +501,7 @@ Deno.serve(async q => {
   try {
     const u = new URL(q.url), acao = u.pathname.replace(/\/+$/, '').split('/').pop(), post = q.method === 'POST';
     if (acao === 'openapi' || acao === 'muse') return json(openapi());
+    if (acao === 'avisos') { if (!post) throw new Aviso('Use POST.', 405); return json(await mandarAvisos(await q.json().catch(() => ({})))); }
     const h = q.headers.get('authorization') || '', chave = (h.match(/^Bearer\s+(ced_\S+)$/i) || [])[1] || q.headers.get('x-api-key') || '';
     if (!chave.startsWith('ced_')) throw new Aviso('Chave ausente ou inválida.', 401);
     let b = {}; if (post) { b = await q.json().catch(() => null); if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Aviso('Pedido inválido.', 400); }

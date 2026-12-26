@@ -17,9 +17,11 @@ Siga nesta ordem.
 
 No celular, abra o endereço e use **Adicionar à tela de início**.
 
-## Muse (opcional)
+## Avisos no celular e Muse
 
-Em **Edge Functions**, crie uma função chamada `muse`, cole tudo de `supabase/functions/muse/index.ts`, publique e desligue **Verify JWT** nas configurações dela. A função confere a própria chave. Depois, no app, vá em **Mais > Muse** e crie a chave.
+Os dois usam a mesma função. Em **Edge Functions**, crie uma função chamada `muse`, cole tudo de `supabase/functions/muse/index.ts`, publique e desligue **Verify JWT** nas configurações dela. A função confere a própria chave. Os avisos ficam em **Mais > Avisos**, e cada pessoa liga no próprio celular. Para o Muse, vá em **Mais > Muse** e crie a chave.
+
+Quem já tinha o Finly no ar roda o `supabase/banco.sql` de novo: ele só acrescenta o que falta.
 
 ## Bom saber
 

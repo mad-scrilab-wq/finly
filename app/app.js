@@ -21,6 +21,7 @@ function irPara(v) { if (location.hash === '#' + v) desenhar(); else location.ha
 function trocarTema(t, salvar) {
   if (!TEMAS[t]) t = 'azul';
   document.documentElement.dataset.tema = t;
+  const mf = $('link[rel=manifest]'); if (mf) mf.href = t === 'azul' ? 'manifest.webmanifest' : `manifest-${t}.webmanifest`; // a barra de baixo do Android segue o tema
   $('meta[name=theme-color]').content = TEMAS[t].barra;
   guarda.por('tema', t);
   const p = Loja.D?.pessoa[Loja.eu?.pessoa];
@@ -97,6 +98,10 @@ const A = {
   tema: d => { trocarTema(d.v, true); desenhar(); },
   sempassos: () => { guarda.por('sem-passos', 1); desenhar(); },
   instalar: async () => { if (!_instalar) return folha('instalar'); const e = _instalar; _instalar = null; e.prompt(); await e.userChoice.catch(() => {}); desenhar(); },
+  avligar: async () => { try { await Loja.avisos.ligar(); guarda.por('sem-avisos', null); S.avTeste = ''; avisar('Avisos ligados neste celular.'); } catch (e) { avisar(e.message); } await verAvisos(); },
+  avdesligar: async () => { try { await Loja.avisos.desligar(); guarda.por('sem-avisos', 1); } catch (e) { avisar(e.message); } await verAvisos(); },
+  avdepois: () => { guarda.por('sem-avisos', 1); desenhar(); avisar('Tudo bem. Para ligar depois, abra Mais e Avisos.'); },
+  avtestar: async () => { try { await Loja.avisos.testar(); S.avTeste = 'Mandei. Deve chegar em alguns segundos.'; clearTimeout(_avEspera); _avEspera = setTimeout(() => { S.avTeste = 'Ainda não chegou. Tente de novo; se continuar, falta terminar os avisos no Supabase.'; if (vista() === 'avisos') desenhar(); }, 25000); } catch (e) { avisar(e.message); } desenhar(); },
   exemplo: () => { Loja.comecarExemplo(); trocarTema(document.documentElement.dataset.tema); irPara('inicio'); scrollTo(0, 0); },
   sairexemplo: async () => { try { await Loja.carregar(); irPara('inicio'); } catch (e) { avisar(e.message); } },
   sair: () => folha('confirma', { t: 'Sair do app?', p: 'Para voltar, você vai precisar do e-mail e da senha.', bt: 'Sair', f: 'sair' }),
@@ -241,6 +246,16 @@ const criarHtml = () => h`<form data-f="criar"><h2>Criar a casa de vocês</h2><l
   <div id="cxnome">${cp('nome', 'Seu nome', h`<input class="in" id="nome" name="nome" maxlength="40" autocomplete="given-name">`)}</div><div id="cxquem" hidden>${cp('quem', 'Quem é você?', h`<select class="in" id="quem" name="quem"></select>`)}</div>
   ${cp('casa', 'Nome da casa', h`<input class="in" id="casa" name="casa" maxlength="80" placeholder="Ex.: Família Souza">`)}${cp('email', 'E-mail para entrar', h`<input class="in" id="email" name="email" type="email" autocomplete="username" required>`)}${cp('senha', 'Crie uma senha', h`<input class="in" id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>`, 'Pelo menos 8 caracteres')}<p class="erro" id="erroporta" role="alert"></p><button class="bt forte larga" style="margin-top:14px">Criar e entrar</button></form>`;
 
+let _avEspera;
+async function verAvisos() { if (!Loja.avisos || Loja.demo) return; const a = S.avisos; S.avisos = await Loja.avisos.estado().catch(() => 'naoda'); if (Loja.eu && !atual && (a !== S.avisos || vista() === 'avisos')) desenhar(); }
+document.addEventListener('change', e => { // o que avisar e a que horas
+  const k = e.target.dataset?.av, p = k && D()?.pessoa[eu()]; if (!p) return;
+  Loja.salvar([['pessoa', eu(), { ...p, avisos: { ...Avisos.PADRAO, ...p.avisos, [k]: e.target.type === 'checkbox' ? e.target.checked : +e.target.value } }]]);
+});
+// Tocar em um aviso abre o lugar certo; o aviso de teste confirma que chegou
+navigator.serviceWorker?.addEventListener('message', e => { const x = e.data || {}; if (x.chegou === 'teste') { clearTimeout(_avEspera); S.avTeste = 'Chegou! Está funcionando.'; if (vista() === 'avisos' && !atual) desenhar(); } if (x.ir) abrirAviso(x.ir); });
+function abrirAviso(ir) { if (!Loja.eu) return; if (ir === 'novo') { irPara('inicio'); setTimeout(() => A.novo({ t: 'out' }), 60); } else irPara(T[ir] ? ir : 'inicio'); }
+
 let _volta;
 // O iPhone ignora a trava de zoom do cabeçalho da página, então a pinça é barrada aqui
 for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
@@ -254,7 +269,8 @@ async function abrirCasa() {
   await Loja.carregar();
   document.body.style.paddingLeft = ''; $('#tela').style.padding = '';
   const t = D().pessoa[eu()]?.tema; if (t && t !== document.documentElement.dataset.tema) trocarTema(t);
-  desenhar(); scrollTo(0, 0);
+  const ir = location.hash === '#novo' && 'novo'; desenhar(); scrollTo(0, 0); if (ir) abrirAviso(ir);
+  verAvisos();
   clearInterval(_volta); _volta = setInterval(() => { if (!document.hidden) Loja.atualizar(); }, 15000);
 }
 Loja.aoMudar = () => { mudou(); desenhar(); };
@@ -268,6 +284,7 @@ addEventListener('hashchange', () => {
   if (!Loja.D || !Loja.eu) return;
   const v = vista(); if (!['fatura', 'extrato', 'relatorios', 'orcamento', 'mesadas'].includes(v)) { S.mes = mesAtual(); } if (v !== 'extrato') { S.filtro = 'tudo'; S.busca = ''; S.tudo = false; S.quem = ''; }
   if (v === 'muse' && !Loja.demo && Loja.eu.admin) verAcessos();
+  if (v === 'avisos') verAvisos();
   if ($('#folha').open) $('#folha').close();
   desenhar(); scrollTo(0, 0); $('#tela').focus({ preventScroll: true });
 });

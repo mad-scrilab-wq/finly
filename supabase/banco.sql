@@ -223,12 +223,88 @@ declare k public.ced_chaves := public.ced_chave(chave); o jsonb; begin
   return jsonb_build_object('rev', public.ced_gravar(k.casa, k.pessoa, ops));
 end $$;
 
+-- ===== Avisos no celular =====
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+create table if not exists public.ced_avisos (
+  id bigint generated always as identity primary key, usuario uuid not null references public.ced_membros(usuario) on delete cascade,
+  endpoint text not null unique, p256dh text not null, auth text not null, criado timestamptz not null default now());
+create table if not exists public.ced_avisos_conf (
+  um boolean primary key default true check (um), segredo text not null default public.ced_sortear(), publica text, privada jsonb, funcao text, site text, ultimo timestamptz);
+insert into public.ced_avisos_conf default values on conflict do nothing;
+do $$ declare t text; begin
+  foreach t in array array['ced_avisos','ced_avisos_conf'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated, public', t);
+  end loop; end $$;
+
+create or replace function public.avisos_estado(endpoint text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin
+  return jsonb_build_object('publica', (select publica from public.ced_avisos_conf), 'ligado', exists (select 1 from public.ced_avisos a where a.usuario = m.usuario and a.endpoint = avisos_estado.endpoint));
+end $$;
+-- A assinatura dos avisos nasce no primeiro celular que liga e não muda mais
+create or replace function public.avisos_chaves(publica text, privada jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin
+  if coalesce(avisos_chaves.publica, '') !~ '^[A-Za-z0-9_-]{87}$' or privada->>'d' is null then perform public.ced_aviso(422, 'Não deu para ligar os avisos.'); end if;
+  update public.ced_avisos_conf c set publica = avisos_chaves.publica, privada = avisos_chaves.privada where c.publica is null;
+  return jsonb_build_object('publica', (select c.publica from public.ced_avisos_conf c));
+end $$;
+create or replace function public.avisos_ligar(endpoint text, p256dh text, auth text, funcao text, site text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin
+  -- só os serviços de aviso dos navegadores: o servidor não chama nenhum outro endereço
+  if length(coalesce(avisos_ligar.endpoint, '')) > 1000 or coalesce(avisos_ligar.endpoint, '') !~ '^https://(fcm\.googleapis\.com|jmt17\.google\.com|web\.push\.apple\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)/'
+     or coalesce(avisos_ligar.p256dh, '') !~ '^[A-Za-z0-9_-]{87}=?$' or coalesce(avisos_ligar.auth, '') !~ '^[A-Za-z0-9_-]{22}(==)?$' then perform public.ced_aviso(422, 'Este navegador não recebe avisos. Use o Chrome.'); end if;
+  if m.admin or (select c.funcao is null from public.ced_avisos_conf c) then
+    if avisos_ligar.funcao !~ '^https://[a-z0-9]+\.supabase\.co/functions/v1/muse/avisos$' or avisos_ligar.site !~ '^https://[^\s]{4,200}$' then perform public.ced_aviso(422, 'Endereço inválido.'); end if;
+    update public.ced_avisos_conf set funcao = avisos_ligar.funcao, site = avisos_ligar.site where um;
+  end if;
+  insert into public.ced_avisos (usuario, endpoint, p256dh, auth) values (m.usuario, avisos_ligar.endpoint, avisos_ligar.p256dh, avisos_ligar.auth)
+    on conflict on constraint ced_avisos_endpoint_key do update set usuario = excluded.usuario, p256dh = excluded.p256dh, auth = excluded.auth;
+  delete from public.ced_avisos a where a.usuario = m.usuario and a.id not in (select x.id from public.ced_avisos x where x.usuario = m.usuario order by x.id desc limit 6);
+  return jsonb_build_object('ok', true);
+end $$;
+create or replace function public.avisos_desligar(endpoint text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin delete from public.ced_avisos a where a.usuario = m.usuario and a.endpoint = avisos_desligar.endpoint; return jsonb_build_object('ok', true); end $$;
+
+-- O relógio do banco chama a função do servidor, que monta e manda os avisos
+create or replace function public.ced_avisos_disparar(teste bigint default null) returns void language plpgsql security definer set search_path = '' as $$
+declare c public.ced_avisos_conf; begin
+  select * into c from public.ced_avisos_conf;
+  if c.funcao is null or c.publica is null or not exists (select 1 from public.ced_avisos) then return; end if;
+  perform net.http_post(url := c.funcao, body := jsonb_build_object('segredo', c.segredo, 'teste', teste), headers := '{"Content-Type":"application/json"}'::jsonb, timeout_milliseconds := 20000);
+end $$;
+create or replace function public.avisos_testar(endpoint text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); i bigint; begin
+  select a.id into i from public.ced_avisos a where a.usuario = m.usuario and a.endpoint = avisos_testar.endpoint;
+  if i is null then perform public.ced_aviso(422, 'Ligue os avisos neste celular primeiro.'); end if;
+  perform public.ced_avisos_disparar(i); return jsonb_build_object('ok', true);
+end $$;
+create or replace function public.avisos_pegar(segredo text, teste bigint default null) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare c public.ced_avisos_conf; begin
+  select * into c from public.ced_avisos_conf x where x.segredo = avisos_pegar.segredo for update;
+  if c.segredo is null then perform public.ced_aviso(401, 'Chamada não autorizada.'); end if;
+  if teste is null then -- no máximo uma vez por hora, mesmo que o relógio repita
+    if c.ultimo is not null and date_trunc('hour', c.ultimo) = date_trunc('hour', now()) then return jsonb_build_object('gente', '[]'::jsonb); end if;
+    update public.ced_avisos_conf set ultimo = now() where um;
+  end if;
+  return jsonb_build_object('publica', c.publica, 'privada', c.privada, 'site', c.site,
+    'gente', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'pessoa', m.pessoa, 'casa', m.casa, 'endpoint', a.endpoint, 'p256dh', a.p256dh, 'auth', a.auth)), '[]') from public.ced_avisos a join public.ced_membros m on m.usuario = a.usuario where teste is null or a.id = teste),
+    'casas', case when teste is null then (select coalesce(jsonb_object_agg(casa, dados), '{}') from (select casa, jsonb_object_agg(tipo, x) dados from (select casa, tipo, jsonb_object_agg(id, dados) x from public.ced_itens where not excluido group by casa, tipo) t group by casa) y) else '{}'::jsonb end);
+end $$;
+-- Celular que desinstalou ou bloqueou: para de tentar
+create or replace function public.avisos_limpar(segredo text, ids bigint[]) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.ced_avisos_conf c where c.segredo = avisos_limpar.segredo) then perform public.ced_aviso(401, 'Chamada não autorizada.'); end if;
+  delete from public.ced_avisos where id = any (ids);
+end $$;
+select cron.schedule('finly-avisos', '1 * * * *', 'select public.ced_avisos_disparar()');
+
 -- Quem pode chamar cada função: o resto fica fechado
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as nome, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and (p.proname like 'ced\_%' or p.proname in ('inicio','criar_casa','dados','salvar','foto_salvar','foto_ler','acessos','convite_criar','convite_ver','convite_aceitar','convite_trocar_senha','acesso_remover','chave_criar','chave_apagar','muse_dados','muse_salvar')) loop
+    where n.nspname = 'public' and (p.proname like 'ced\_%' or p.proname like 'avisos\_%' or p.proname in ('inicio','criar_casa','dados','salvar','foto_salvar','foto_ler','acessos','convite_criar','convite_ver','convite_aceitar','convite_trocar_senha','acesso_remover','chave_criar','chave_apagar','muse_dados','muse_salvar')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f.nome);
     if f.proname not like 'ced\_%' then execute format('grant execute on function %s to authenticated', f.nome); end if;
-    if f.proname in ('inicio','convite_ver','convite_trocar_senha','muse_dados','muse_salvar') then execute format('grant execute on function %s to anon', f.nome); end if;
+    if f.proname in ('inicio','convite_ver','convite_trocar_senha','muse_dados','muse_salvar','avisos_pegar','avisos_limpar') then execute format('grant execute on function %s to anon', f.nome); end if;
   end loop; end $$;
 notify pgrst, 'reload schema';

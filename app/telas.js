@@ -75,6 +75,7 @@ T.inicio = () => {
   ${temConta && h`<button class="sobra" data-a="folha" data-f="previsao">Deve sobrar ${din(p.sobra)} até ${dm(fim)}${ic('dir')}</button>`}</div>${cru(arte(tema))}</div></header>
   <div class="corpo meio"><div class="verbos"><button data-a="novo" data-t="out">${ic('desce')}Gastei</button><button data-a="novo" data-t="in">${ic('sobe')}Recebi</button><button data-a="novo" data-t="tr">${ic('troca')}Transferi</button></div>
   ${!Loja.demo && !guarda.ler('sem-passos') && primeirosPassos()}
+  ${Loja.avisos && !Loja.demo && S.avisos === 'desligado' && !guarda.ler('sem-avisos') && h`<div class="faixa"><b>Quer que eu te lembre?</b><p class="mut">Eu aviso quando uma conta estiver perto de vencer e pergunto dos gastos do dia.</p><div class="bts"><button class="bt forte" data-a="avligar">${ic('sino')}Ligar avisos</button><button class="bt" data-a="avdepois">Agora não</button></div></div>`}
   <div class="duas">
   ${temConta && urgentes()}
   ${temConta && aPagar(venceu)}
@@ -183,7 +184,7 @@ T.fatura = () => {
 T.mais = () => {
   const b = (href, i, t, s) => h`<a class="bloco" href="#${href}">${ic(i)}<b>${t}</b><small>${s}</small></a>`;
   return h`${topo('Mais')}<div class="corpo meio">${secao('No dia a dia', h`<div class="blocos">${b('compras', 'sacola', 'Lista de compras', 'Todo mundo vê')}${b('pagar', 'calendario', 'Dias de pagar', 'O que pagar em cada um')}${b('previsao', 'rende', 'Previsão', 'Como vai estar cada mês')}${b('orcamento', 'cofre', 'Orçamento', 'Limite por categoria')}${b('dividas', 'dinheiro', 'Dívidas', 'No radar e parcelas')}${b('metas', 'alvo', 'Metas', 'Guardar para algo')}${b('acertos', 'acerto', 'Entre vocês', 'Gastos divididos')}${b('mesadas', 'poup', 'Mesadas', 'Um valor por mês')}${b('relatorios', 'grafico', 'Relatórios', 'Para onde foi')}</div>`)}
-  ${secao('Do seu jeito', h`<div class="blocos">${b('temas', 'paleta', 'Tema', TEMAS[document.documentElement.dataset.tema].nome)}${b('pessoas', 'pessoas', 'Pessoas', pessoas().map(p => p.nome).join(', '))}${b('categorias', 'outros', 'Categorias', 'Criar as suas')}${b('importar', 'subir', 'Trazer extrato', 'Do banco ou colado')}${b('baixar', 'baixar', 'Baixar', 'Planilha e cópia')}${b('muse', 'raio', 'Muse', 'Ele lança por você')}${b('ajuda', 'ajuda', 'Ajuda', 'Como funciona')}</div>`)}
+  ${secao('Do seu jeito', h`<div class="blocos">${b('temas', 'paleta', 'Tema', TEMAS[document.documentElement.dataset.tema].nome)}${Loja.avisos && !Loja.demo && b('avisos', 'sino', 'Avisos', S.avisos === 'ligado' ? 'Ligados aqui' : 'Desligados aqui')}${b('pessoas', 'pessoas', 'Pessoas', pessoas().map(p => p.nome).join(', '))}${b('categorias', 'outros', 'Categorias', 'Criar as suas')}${b('importar', 'subir', 'Trazer extrato', 'Do banco ou colado')}${b('baixar', 'baixar', 'Baixar', 'Planilha e cópia')}${b('muse', 'raio', 'Muse', 'Ele lança por você')}${b('ajuda', 'ajuda', 'Ajuda', 'Como funciona')}</div>`)}
   ${podeInstalar() && h`<div class="bts"><button class="bt forte larga" data-a="instalar">${ic('baixar')}Baixar no celular</button></div>`}
   ${!Loja.demo && h`<div class="bts" style="padding:14px 0"><button class="bt" data-a="folha" data-f="senha">${ic('chave')}Trocar senha</button><button class="bt" data-a="sair">${ic('sair')}Sair</button></div>`}</div>`;
 };
@@ -354,5 +355,23 @@ T.ajuda = () => h`${topo('Ajuda', 'mais')}<div class="corpo meio">${[
   ['O saldo não bate com o banco. E agora?', 'Em Carteira, toque na conta e depois em “Corrigir saldo”. Digite o valor do banco e o app anota a diferença.'],
   ['Preciso dizer de quem é o gasto?', 'Não. Todo gasto começa como “Da casa”, que é de todos, não importa quem pagou. Escolha um nome só quando for algo pessoal, como um almoço ou um Uber.'],
   ['Todo mundo vê tudo?', 'Sim. Quem tem acesso vê e edita os mesmos dados. Ao abrir um lançamento, aparece quem registrou.'],
-  ['O app avisa no celular?', 'Ainda não manda notificação. O que falta pagar aparece em “A pagar”, no Início.'],
+  ['O app avisa no celular?', Loja.avisos ? 'Sim. Em Mais, abra Avisos e ligue em cada celular. Ele avisa 3 dias antes, na véspera e no dia de pagar, cobra o que ficou para trás e lembra de anotar os gastos à noite.' : 'Ainda não manda notificação. O que falta pagar aparece em “A pagar”, no Início.'],
 ].map(([p, r]) => h`<details><summary>${ic('baixo')}${p}</summary><p class="mut" style="padding:0 0 12px 28px;max-width:62ch">${r}</p></details>`)}</div>`;
+
+// Avisos no celular: cada pessoa liga em cada aparelho; o que avisar e a que horas vale para a pessoa
+T.avisos = () => {
+  const p = { ...Avisos.PADRAO, ...D().pessoa[eu()]?.avisos }, e = S.avisos;
+  const horas = (id, v, de, ate) => h`<select class="in" id="${id}" data-av="${id}" style="width:auto">${Array.from({ length: ate - de + 1 }, (_, i) => de + i).map(n => h`<option value="${n}" ${cru(n === v ? 'selected' : '')}>${n}h</option>`)}</select>`;
+  const chave = (id, t, d) => h`<label class="lig"><input type="checkbox" id="${id}" data-av="${id}" ${cru(p[id] ? 'checked' : '')}><span>${t}<small>${d}</small></span></label>`;
+  const topoAv = {
+    ligado: h`<b class="pos">Avisos ligados neste celular</b><p class="mut">${S.avTeste || 'Toque em testar para ver como chega.'}</p><div class="bts"><button class="bt forte" data-a="avtestar">${ic('sino')}Testar agora</button><button class="bt" data-a="avdesligar">Desligar aqui</button></div>`,
+    desligado: h`<b>Os avisos estão desligados neste celular</b><p class="mut">Quando o celular perguntar se o Finly pode mandar notificações, toque em Permitir.</p><div class="bts"><button class="bt forte larga" data-a="avligar">${ic('sino')}Ligar avisos</button></div>`,
+    bloqueado: h`<b>O celular está bloqueando os avisos</b><p class="mut">Segure o dedo no ícone do Finly, toque em Informações do app, abra Notificações e permita. Depois volte aqui.</p>`,
+    baixar: h`<b>Primeiro, baixe o Finly no celular</b><p class="mut">No iPhone, os avisos só funcionam no app da tela de início.</p><div class="bts"><button class="bt forte larga" data-a="instalar">Ver como baixar</button></div>`,
+    naoda: h`<b>Este navegador não recebe avisos</b><p class="mut">Abra o Finly no Chrome do celular.</p>`,
+  }[e] || h`<p class="mut">Conferindo…</p>`;
+  return h`${topo('Avisos', 'mais')}<div class="corpo meio"><div class="faixa">${topoAv}</div>
+  ${secao('O que avisar', h`${chave('contas', 'Contas', '3 dias antes, na véspera e no dia. Se não pagar, lembro todo dia. O que vence no dia ou não pode atrasar, lembro de novo às 15h.')}${p.contas && h`<div class="li" style="border:0"><span class="tx"><b>De manhã, às</b></span>${horas('manha', p.manha, 6, 12)}</div>`}
+  ${chave('diario', 'Gastos do dia', 'Uma pergunta por noite: “Gastou alguma coisa hoje?”')}${p.diario && h`<div class="li" style="border:0"><span class="tx"><b>À noite, às</b></span>${horas('noite', p.noite, 17, 23)}</div>`}`)}
+  <p class="nada">Isso vale só para você. Quem mora com você escolhe no celular dele.</p></div>`;
+};
