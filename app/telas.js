@@ -254,7 +254,7 @@ T.previsao = () => {
   const acaba = O.filter(o => o.rep?.k === 'p' && Calc.mesDe(o.d) === x.m && o.i === o.rep.n - 1), cs = Object.entries(r.catDin).sort((a, b) => b[1] - a[1]), sv = Calc.saldos(D(), O, Calc.fimMes(x.m), true);
   const seta = (n, i, t) => h`<button class="ib" data-a="prev" data-v="${l[n]?.m || ''}" aria-label="${t}" ${cru(l[n] ? '' : 'disabled style="opacity:.3"')}>${ic(i)}</button>`;
   return h`${topo('Previsão', 'mais', h`<div class="mes">${seta(k - 1, 'esq', 'Mês anterior')}<b style="flex:1;text-align:center">${Maiu(nomeMes(x.m))}</b>${seta(k + 1, 'dir', 'Próximo mês')}</div>`)}<div class="corpo meio">
-  <div class="faixa"><span class="mut">No fim de ${nomeMes(x.m)} vocês devem ter</span><b class="num ${x.ter < 0 && 'neg'}" style="display:block;font:var(--pt) 32px/1.3 var(--ft)">${din(x.ter)}</b>
+  <div class="faixa"><span class="mut">No fim de ${nomeMes(x.m)} vocês devem ter</span><b class="num ${x.ter < 0 && 'neg'}" style="display:block;font:var(--pt) 32px/1.3 var(--fb);letter-spacing:-.02em">${din(x.ter)}</b>
   <div class="par2" style="margin-top:12px"><div><span>Entra</span><b class="num">${din(x.entra)}</b></div><div><span>Sai</span><b class="num">${din(x.sai)}</b></div></div>
   <p style="margin-top:12px" class="${x.dif < 0 ? 'neg' : 'pos'}"><b>${x.dif >= 0 ? `Sobra ${din(x.dif)} nesse mês` : `Faltam ${din(-x.dif)} nesse mês`}</b></p>
   ${acaba.map(o => h`<p class="selo pos" style="margin-top:8px">${ic('ok')}Última parcela: ${o.desc || cat(o.cat).nome}</p>`)}

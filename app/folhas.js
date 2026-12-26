@@ -213,7 +213,7 @@ F.apagar = a => ({ t: 'Apagar o quê?', corpo: h`<p>${D().lanc[a.id]?.desc || 'E
 F.previsao = () => {
   const m = mesAtual(), p = Calc.previsao(D(), occ(), m, hoje()), prox = Calc.faturasDevidas(D(), Calc.faturas(D(), occ()), '9999-12-31', hoje()).filter(x => x.inv === Calc.somaMes(m, 1)).reduce((t, x) => t + x.falta, 0);
   const l = (s, t, v) => h`<li><div class="li"><span class="tx">${t}</span><span class="num">${s} ${din(v)}</span></div></li>`;
-  return { t: 'Como chegamos nesse número', corpo: h`${lista([l('', 'Vocês têm hoje', p.hoje), l('+', 'Falta receber', p.receber), l('−', 'Falta pagar', p.pagar), l('−', 'Faturas que vencem', p.faturas), p.transf !== 0 && l(p.transf < 0 ? '−' : '+', 'Transferências marcadas', Math.abs(p.transf))])}<div class="faixa"><span class="mut">Deve sobrar até ${dm(Calc.fimMes(m))}</span><b class="num" style="display:block;font:var(--pt) 32px/1.2 var(--ft)">${din(p.sobra)}</b></div>${prox > 0 && h`<p class="mut" style="margin-top:14px">Fora dessa conta: ${din(prox)} já estão no cartão para ${nomeMes(Calc.somaMes(m, 1))}.</p>`}` };
+  return { t: 'Como chegamos nesse número', corpo: h`${lista([l('', 'Vocês têm hoje', p.hoje), l('+', 'Falta receber', p.receber), l('−', 'Falta pagar', p.pagar), l('−', 'Faturas que vencem', p.faturas), p.transf !== 0 && l(p.transf < 0 ? '−' : '+', 'Transferências marcadas', Math.abs(p.transf))])}<div class="faixa"><span class="mut">Deve sobrar até ${dm(Calc.fimMes(m))}</span><b class="num" style="display:block;font:var(--pt) 32px/1.2 var(--fb);letter-spacing:-.02em">${din(p.sobra)}</b></div>${prox > 0 && h`<p class="mut" style="margin-top:14px">Fora dessa conta: ${din(prox)} já estão no cartão para ${nomeMes(Calc.somaMes(m, 1))}.</p>`}` };
 };
 
 /* Contas */
