@@ -66,6 +66,7 @@ function darOk(l) {
 const A = {
   folha: d => folha(d.f, { ...d }),
   novo: d => folha('lanc', { t: d.t, acc: d.acc }),
+  salario: () => { folha('lanc', { t: 'in', pre: { rep: 'm', cat: 'salario' } }); $('#maisop').open = true; },
   fixa: () => { folha('lanc', { t: 'out', pre: { rep: 'm' } }); $('#maisop').open = true; },
   fechar: () => fechar(), recarregar: () => location.reload(),
   apagar: async () => errar(await atual.spec.apagar()),
@@ -105,6 +106,10 @@ const A = {
   comprei: (d, b) => { b.checked = false; folha('comprei', { id: d.id }); },
   naocomprei: d => { const m = D().meta[d.id]; avisar('Voltou para a lista. O lançamento da compra continua no Extrato.', Loja.salvar([['meta', d.id, { ...m, feito: null }]])); },
   cen: d => { S.cen = +d.n ? Math.max(-24, Math.min(12, (S.cen || 0) + +d.n)) : 0; desenhar(); },
+  familia: async () => { try { folha('familia', await Loja.pedir('familia-convidar', {})); } catch (e) { avisar(e.message); } },
+  tour: d => folha('tour', { i: +d.i || 0 }),
+  tourfim: () => { fechar(); irPara('inicio'); scrollTo(0, 0); },
+  mandar: async d => { const t = document.getElementById(d.de).textContent; try { await navigator.share({ text: `${d.txt} ${t}` }); } catch (e) { if (e.name !== 'AbortError') avisar('Copie o link e mande por mensagem.'); } },
   castigo: d => { const x = Jogo.desafio(D(), occ(), d.id, d.m, hoje()), m = x.meta && D().meta[x.meta], ops = [mudaJogo(j => { j.pg[d.id + ':' + d.m] = true; })]; if (m) ops.push(['meta', x.meta, { ...m, dep: [...(m.dep || []), { d: hoje(), v: x.castigo, p: x.quem || eu() }] }]); avisar(m ? `${reais(x.castigo)} para ${m.nome}.` : 'Castigo pago.', Loja.salvar(ops)); },
   verconquistas: () => { fechar(); irPara('conquistas'); },
   grupo: d => { const g = guarda.ler('grupos') || {}, novo = {}; for (const k in g) if (k >= hoje()) novo[k] = g[k]; novo[d.k] = !d.on; guarda.por('grupos', novo); desenhar(); },
@@ -234,8 +239,8 @@ document.addEventListener('submit', async e => {
   bt.disabled = true;
   try {
     if (f.dataset.f === 'entrar') await Loja.pedir('entrar', { email: f.email.value, senha: f.senha.value }, { quieto: true });
-    if (f.dataset.f === 'criar') { const b = f.arqbase.base; await Loja.pedir('criar', { email: f.email.value, senha: f.senha.value, casa: f.casa.value, nome: f.nome.value, ...(b ? { base: b, quem: f.quem.value } : {}) }, { quieto: true }); }
-    if (f.dataset.f === 'aceitar') { await Loja.pedir('convite-aceitar', { codigo: f.dataset.c, email: f.email.value, senha: f.senha.value }, { quieto: true }); history.replaceState(null, '', location.pathname); }
+    if (f.dataset.f === 'criar') { const b = f.arqbase?.base; await Loja.pedir('criar', { codigo: f.dataset.c || null, email: f.email.value, senha: f.senha.value, casa: f.casa.value, nome: f.nome.value, ...(b ? { base: b, quem: f.quem.value } : {}) }, { quieto: true }); if (f.dataset.c) history.replaceState(null, '', location.pathname); _tour = !b; }
+    if (f.dataset.f === 'aceitar') { await Loja.pedir('convite-aceitar', { codigo: f.dataset.c, email: f.email.value, senha: f.senha.value }, { quieto: true }); history.replaceState(null, '', location.pathname); _tour = true; }
     await abrirCasa();
   } catch (x) { errar(x.message); bt.disabled = false; }
 });
@@ -254,7 +259,7 @@ function porta(corpo) { fechar(); document.body.style.paddingLeft = 0; $('#nav')
 const entrarHtml = () => h`<form data-f="entrar"><h2>Entrar</h2>${cp('email', 'E-mail', h`<input class="in" id="email" name="email" type="email" autocomplete="username" required>`)}${cp('senha', 'Senha', h`<input class="in" id="senha" name="senha" type="password" autocomplete="current-password" required>`)}<p class="erro" id="erroporta" role="alert"></p><button class="bt forte larga" style="margin-top:14px">Entrar</button><details><summary>${ic('baixo')}Esqueci a senha</summary><p class="mut">Peça para quem instalou o app gerar um link novo em Mais, Pessoas. Se foi você quem instalou, veja o arquivo LEIA-ME.</p></details></form>`;
 
 // Primeira pessoa: cria a casa. Se já existe uma base pronta, ela entra junto.
-const criarHtml = () => h`<form data-f="criar"><h2>Criar a casa de vocês</h2><label class="cp" for="arqbase"><span>Já tem um arquivo com a base?</span><input class="in" id="arqbase" name="arqbase" type="file" accept=".json,application/json"><small id="baseok">Opcional. Leva contas, dívidas e tudo o que já foi anotado.</small></label>
+const criarHtml = fam => h`<form data-f="criar" data-c="${fam?.codigo}"><h2>${fam ? 'Criar a casa da sua família' : 'Criar a casa de vocês'}</h2>${fam ? h`<p class="mut">${fam.de} chamou vocês para o Juntin. A casa de vocês é separada: nenhuma família vê os dados da outra. Quem cuida do servidor do app é ${fam.de}.</p>` : h`<label class="cp" for="arqbase"><span>Já tem um arquivo com a base?</span><input class="in" id="arqbase" name="arqbase" type="file" accept=".json,application/json"><small id="baseok">Opcional. Leva contas, dívidas e tudo o que já foi anotado.</small></label>`}
   <div id="cxnome">${cp('nome', 'Seu nome', h`<input class="in" id="nome" name="nome" maxlength="40" autocomplete="given-name">`)}</div><div id="cxquem" hidden>${cp('quem', 'Quem é você?', h`<select class="in" id="quem" name="quem"></select>`)}</div>
   ${cp('casa', 'Nome da casa', h`<input class="in" id="casa" name="casa" maxlength="80" placeholder="Ex.: Família Souza">`)}${cp('email', 'E-mail para entrar', h`<input class="in" id="email" name="email" type="email" autocomplete="username" required>`)}${cp('senha', 'Crie uma senha', h`<input class="in" id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>`, 'Pelo menos 8 caracteres')}<p class="erro" id="erroporta" role="alert"></p><button class="bt forte larga" style="margin-top:14px">Criar e entrar</button></form>`;
 
@@ -286,11 +291,13 @@ let _instalar = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); _instalar = e; });
 addEventListener('appinstalled', () => { _instalar = null; avisar('Pronto! O Juntin está junto dos seus apps.'); });
 const podeInstalar = () => !SO_EXEMPLO && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+let _tour = false; // mostra o passo a passo para quem acabou de entrar
 async function abrirCasa() {
   await Loja.carregar();
   document.body.style.paddingLeft = ''; $('#tela').style.padding = '';
   const t = D().pessoa[eu()]?.tema; if (t && t !== document.documentElement.dataset.tema) trocarTema(t);
   const ir = location.hash === '#novo' && 'novo'; desenhar(); scrollTo(0, 0); if (ir) abrirAviso(ir);
+  if (_tour && !guarda.ler('sem-tour')) folha('tour', { i: 0 }); _tour = false;
   verAvisos(); clearTimeout(_festa); _festa = setTimeout(festejar, 1200);
   clearInterval(_volta); _volta = setInterval(() => { if (!document.hidden) Loja.atualizar(); }, 15000);
 }
@@ -301,7 +308,7 @@ addEventListener('online', () => Loja.enviar());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Loja.atualizar(); });
 let _dia = hoje(); setInterval(() => { if (hoje() !== _dia) { _dia = hoje(); if (!atual) desenhar(); } }, 60000);
 addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#convite-')) return iniciar();
+  if (/^#(convite|familia)-/.test(location.hash)) return iniciar();
   if (!Loja.D || !Loja.eu) return;
   const v = vista(); if (!['fatura', 'extrato', 'relatorios', 'orcamento', 'mesadas'].includes(v)) { S.mes = mesAtual(); } if (v !== 'extrato') { S.filtro = 'tudo'; S.busca = ''; S.tudo = false; S.quem = ''; }
   if (v === 'muse' && !Loja.demo && Loja.eu.admin) verAcessos();
@@ -328,6 +335,7 @@ async function iniciar(guardado) {
       const i = await Loja.pedir('convite-ver', { codigo: c[1] });
       return porta(h`<form data-f="aceitar" data-c="${c[1]}"><h2>Olá, ${i.nome}!</h2><p class="mut">${i.email ? 'Escolha uma senha nova para entrar.' : `Convite para cuidar das contas em “${i.casa}”.`}</p>${cp('email', 'Seu e-mail', h`<input class="in" id="email" name="email" type="email" autocomplete="username" value="${i.email || ''}" ${cru(i.email ? 'readonly' : '')} required>`)}${cp('senha', 'Crie uma senha', h`<input class="in" id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>`, 'Pelo menos 8 caracteres')}<p class="erro" id="erroporta" role="alert"></p><button class="bt forte larga" style="margin-top:14px">Entrar na casa</button></form>`);
     }
+    const fa = location.hash.match(/^#familia-([A-Za-z0-9_-]+)$/); if (fa) return porta(criarHtml({ codigo: fa[1], ...await Loja.pedir('familia-ver', { codigo: fa[1] }) }));
     if (r.novo) return porta(criarHtml());
     if (!r.eu) return porta(entrarHtml());
     await abrirCasa();
@@ -337,4 +345,10 @@ async function iniciar(guardado) {
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => SO_EXEMPLO && Loja.D ? { base: Loja.base, D: JSON.parse(JSON.stringify(Loja.D)), tema: document.documentElement.dataset.tema, folha: atual && $('#folha form') ? { nome: atual.nome, args: JSON.parse(JSON.stringify(atual.args)), cat: $('#folha form').dataset.cat, campos: [...$('#folha form').querySelectorAll('input[id]:not([type=file]):not([type=password]),select[id],textarea[id]')].map(e => [e.id, /checkbox|radio/.test(e.type) ? e.checked : e.value]) } : null } : {});
 hot?.ready ? hot.ready(iniciar) : iniciar(hot?.data);
-if ('serviceWorker' in navigator && !SO_EXEMPLO) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !SO_EXEMPLO) {
+  // Versão nova no ar: procura ao voltar para o app e troca sozinho, sem interromper quem está lançando algo
+  let reg, tinha = !!navigator.serviceWorker.controller, nova = false; const troca = () => { if (nova && !atual && !$('#folha').open && !Loja.fila.length) { nova = false; location.reload(); } };
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha) { nova = true; troca(); } tinha = true; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { reg?.update().catch(() => {}); troca(); } }); setInterval(troca, 5000);
+}

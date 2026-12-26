@@ -17,6 +17,10 @@ Siga nesta ordem.
 
 No celular, abra o endereço e use **Adicionar à tela de início**.
 
+## Outras famílias
+
+Quem criou a primeira casa vê, em **Mais**, a opção **Chamar outra família**. O link vale 7 dias, funciona uma vez e cria uma casa separada. As famílias não veem os dados umas das outras, mas todas usam o mesmo banco: quem administra o Supabase tem acesso técnico a tudo.
+
 ## Avisos no celular e Muse
 
 Os dois usam a mesma função. Em **Edge Functions**, crie uma função chamada `muse`, cole tudo de `supabase/functions/muse/index.ts`, publique e desligue **Verify JWT** nas configurações dela. A função confere a própria chave. Os avisos ficam em **Mais > Avisos**, e cada pessoa liga no próprio celular. Para o Muse, vá em **Mais > Muse** e crie a chave.

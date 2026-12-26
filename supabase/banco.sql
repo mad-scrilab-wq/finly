@@ -18,9 +18,15 @@ create table if not exists public.ced_chaves (
 create table if not exists public.ced_fotos (
   id uuid primary key default gen_random_uuid(), casa uuid not null references public.ced_casas(id) on delete cascade, dados bytea not null, criado timestamptz not null default now());
 
+-- Outras famílias: cada uma tem a própria casa. Só quem cuida do app (a primeira casa) gera o link de entrada.
+alter table public.ced_casas add column if not exists principal boolean not null default false;
+update public.ced_casas set principal = true where id = (select id from public.ced_casas order by criado limit 1) and not exists (select 1 from public.ced_casas where principal);
+create table if not exists public.ced_familias (
+  codigo text primary key, de uuid not null references public.ced_casas(id) on delete cascade, quem text not null, expira timestamptz not null);
+
 -- Tranca: sem nenhuma política, ninguém lê nem grava direto nas tabelas
 do $$ declare t text; begin
-  foreach t in array array['ced_casas','ced_membros','ced_itens','ced_convites','ced_chaves','ced_fotos'] loop
+  foreach t in array array['ced_casas','ced_membros','ced_itens','ced_convites','ced_chaves','ced_fotos','ced_familias'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated, public', t);
   end loop; end $$;
@@ -76,12 +82,12 @@ declare r bigint; o jsonb; t text; i text; d jsonb; antes jsonb; begin
 end $$;
 
 create or replace function public.ced_eu(m public.ced_membros) returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('id', m.usuario, 'pessoa', m.pessoa, 'admin', m.admin, 'email', (select email from auth.users where id = m.usuario), 'casa', (select nome from public.ced_casas where id = m.casa)) $$;
+  select jsonb_build_object('id', m.usuario, 'pessoa', m.pessoa, 'admin', m.admin, 'dono', m.admin and exists (select 1 from public.ced_casas where id = m.casa and principal), 'email', (select email from auth.users where id = m.usuario), 'casa', (select nome from public.ced_casas where id = m.casa)) $$;
 
 -- Porteiro: depois que a casa existe, só cria acesso quem está com um convite valendo
 create or replace function public.ced_porteiro() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if exists (select 1 from public.ced_casas) and not exists (select 1 from public.ced_convites where expira > now()) then raise exception 'Cadastro fechado: peça um convite.'; end if;
+  if exists (select 1 from public.ced_casas) and not exists (select 1 from public.ced_convites where expira > now()) and not exists (select 1 from public.ced_familias where expira > now()) then raise exception 'Cadastro fechado: peça um convite.'; end if;
   return new;
 end $$;
 drop trigger if exists ced_porteiro on auth.users;
@@ -94,17 +100,39 @@ declare m public.ced_membros; begin
   return jsonb_build_object('instalado', true, 'novo', not exists (select 1 from public.ced_casas), 'eu', case when m.usuario is null then null else public.ced_eu(m) end);
 end $$;
 
--- A primeira pessoa cria a casa. Depois disso, só entra quem tem convite.
-create or replace function public.criar_casa(nome text, casa text, base jsonb default null, quem text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
-declare u uuid := (select auth.uid()); c uuid; p text := 'p1'; ops jsonb; n int; begin
+-- Link para uma família nova: só quem cuida do app gera
+create or replace function public.familia_convidar() returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_admin(); c text := public.ced_sortear(); begin
+  if not exists (select 1 from public.ced_casas where id = m.casa and principal) then perform public.ced_aviso(403, 'Só quem cuida do app pode chamar outra família.'); end if;
+  if (select count(*) from public.ced_casas) >= 50 then perform public.ced_aviso(422, 'O app já está com 50 famílias.'); end if;
+  delete from public.ced_familias f where f.expira < now();
+  insert into public.ced_familias values (public.ced_hash(c), m.casa, (select dados->>'nome' from public.ced_itens where casa = m.casa and tipo = 'pessoa' and id = m.pessoa), now() + interval '7 days');
+  return jsonb_build_object('codigo', c);
+end $$;
+create or replace function public.familia_ver(codigo text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare f public.ced_familias; begin
+  select * into f from public.ced_familias x where x.codigo = public.ced_hash(coalesce(familia_ver.codigo, '')) and x.expira > now();
+  if f.codigo is null then perform public.ced_aviso(404, 'Este link venceu ou já foi usado. Peça outro.'); end if;
+  return jsonb_build_object('de', f.quem);
+end $$;
+
+-- A primeira pessoa cria a primeira casa. Depois disso, só cria casa quem tem o link de família.
+drop function if exists public.criar_casa(text, text, jsonb, text);
+create or replace function public.criar_casa(nome text, casa text, base jsonb default null, quem text default null, codigo text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare u uuid := (select auth.uid()); c uuid; p text := 'p1'; ops jsonb; n int; primeira boolean; begin
   if u is null then perform public.ced_aviso(401, 'Entre de novo para continuar.'); end if;
   perform pg_advisory_xact_lock(727001);
-  if exists (select 1 from public.ced_casas) then perform public.ced_aviso(403, 'Esta casa já foi criada. Peça um convite para quem criou.'); end if;
+  if exists (select 1 from public.ced_membros where usuario = u) then perform public.ced_aviso(422, 'Este e-mail já entra em uma casa. Use outro.'); end if;
+  primeira := not exists (select 1 from public.ced_casas);
+  if not primeira then
+    delete from public.ced_familias f where f.codigo = public.ced_hash(coalesce(criar_casa.codigo, '')) and f.expira > now();
+    if not found then perform public.ced_aviso(403, 'Para criar uma casa, peça um link para quem já usa o Juntin.'); end if;
+  end if;
   if base is not null then
     if base->>'app' is distinct from 'casa-em-dia' or jsonb_typeof(base->'dados') is distinct from 'object' or (base->'dados'->'pessoa'->(quem)) is null then perform public.ced_aviso(422, 'Esse arquivo não é uma base do Juntin.'); end if;
     p := quem;
   elsif coalesce(trim(nome), '') = '' then perform public.ced_aviso(422, 'Escreva o seu nome.'); end if;
-  insert into public.ced_casas (nome) values (left(coalesce(nullif(trim(casa), ''), 'Nossa casa'), 80)) returning id into c;
+  insert into public.ced_casas (nome, principal) values (left(coalesce(nullif(trim(casa), ''), 'Nossa casa'), 80), primeira) returning id into c;
   insert into public.ced_membros (usuario, casa, pessoa, admin) values (u, c, p, true);
   if base is null then
     perform public.ced_gravar(c, p, jsonb_build_array(jsonb_build_object('op', 'put', 'tipo', 'pessoa', 'id', p, 'dados', jsonb_build_object('nome', left(trim(nome), 40), 'cor', 0, 'peso', 1))));
@@ -254,7 +282,8 @@ declare m public.ced_membros := public.ced_membro(); begin
   -- só os serviços de aviso dos navegadores: o servidor não chama nenhum outro endereço
   if length(coalesce(avisos_ligar.endpoint, '')) > 1000 or coalesce(avisos_ligar.endpoint, '') !~ '^https://(fcm\.googleapis\.com|jmt17\.google\.com|web\.push\.apple\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)/'
      or coalesce(avisos_ligar.p256dh, '') !~ '^[A-Za-z0-9_-]{87}=?$' or coalesce(avisos_ligar.auth, '') !~ '^[A-Za-z0-9_-]{22}(==)?$' then perform public.ced_aviso(422, 'Este navegador não recebe avisos. Use o Chrome.'); end if;
-  if m.admin or (select c.funcao is null from public.ced_avisos_conf c) then
+  -- o endereço que recebe o segredo só muda pela casa que cuida do app: ele abre os avisos de todas as famílias
+  if (m.admin and exists (select 1 from public.ced_casas where id = m.casa and principal)) or (select c.funcao is null from public.ced_avisos_conf c) then
     if avisos_ligar.funcao !~ '^https://[a-z0-9]+\.supabase\.co/functions/v1/muse/avisos$' or avisos_ligar.site !~ '^https://[^\s]{4,200}$' then perform public.ced_aviso(422, 'Endereço inválido.'); end if;
     update public.ced_avisos_conf set funcao = avisos_ligar.funcao, site = avisos_ligar.site where um;
   end if;
@@ -302,9 +331,9 @@ select cron.schedule('finly-avisos', '1 * * * *', 'select public.ced_avisos_disp
 -- Quem pode chamar cada função: o resto fica fechado
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as nome, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and (p.proname like 'ced\_%' or p.proname like 'avisos\_%' or p.proname in ('inicio','criar_casa','dados','salvar','foto_salvar','foto_ler','acessos','convite_criar','convite_ver','convite_aceitar','convite_trocar_senha','acesso_remover','chave_criar','chave_apagar','muse_dados','muse_salvar')) loop
+    where n.nspname = 'public' and (p.proname like 'ced\_%' or p.proname like 'avisos\_%' or p.proname in ('inicio','criar_casa','familia_convidar','familia_ver','dados','salvar','foto_salvar','foto_ler','acessos','convite_criar','convite_ver','convite_aceitar','convite_trocar_senha','acesso_remover','chave_criar','chave_apagar','muse_dados','muse_salvar')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f.nome);
     if f.proname not like 'ced\_%' then execute format('grant execute on function %s to authenticated', f.nome); end if;
-    if f.proname in ('inicio','convite_ver','convite_trocar_senha','muse_dados','muse_salvar','avisos_pegar','avisos_limpar') then execute format('grant execute on function %s to anon', f.nome); end if;
+    if f.proname in ('inicio','familia_ver','convite_ver','convite_trocar_senha','muse_dados','muse_salvar','avisos_pegar','avisos_limpar') then execute format('grant execute on function %s to anon', f.nome); end if;
   end loop; end $$;
 notify pgrst, 'reload schema';

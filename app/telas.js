@@ -161,15 +161,17 @@ T.inicio = () => {
   </div></div>`;
 };
 function primeirosPassos() {
-  const fixo = Object.values(D().lanc).some(l => l.rep && l.rep.k !== 'p');
+  const fixo = Object.values(D().lanc).some(l => l.t === 'out' && l.rep && l.rep.k !== 'p');
   const p = [
     [contas().length > 0, 'Diga quanto vocês têm hoje', 'Cadastre a primeira conta com o saldo', 'conta'],
-    [fixo, 'Anote uma conta fixa', 'Aluguel, luz, salário: repete sozinho', 'fixa'],
+    [diasPagar().length > 0, 'Em que dias vocês recebem?', 'As contas ficam separadas por pagamento', 'diaspagar'],
+    [Object.values(D().lanc).some(l => l.t === 'in' && l.rep), 'Anote os salários', 'Quanto entra e em que dia', 'salario'],
+    [fixo, 'Anote uma conta fixa', 'Aluguel, luz, internet: repete sozinho', 'fixa'],
     [cartoes().length > 0, 'Cadastre um cartão', 'Só se vocês usam', 'cartao'],
     [pessoas().length > 1, 'Chame quem mora com você', 'Cada um entra com a própria senha', 'pessoa'],
   ];
   if (p.every(x => x[0] || x[3] === 'cartao')) return ''; // cartão é opcional: não segura o cartaz na tela
-  return secao('Para começar', h`<ul class="lista passos">${p.map(([ok, t, s, f]) => h`<li class="${ok && 'ok'}"><button class="li" style="text-align:left" data-a="${f === 'fixa' ? 'fixa' : 'folha'}" data-f="${f}"><span class="ic">${ic(ok ? 'ok' : 'plus')}</span><span class="tx"><b>${t}</b><small>${ok ? 'Feito' : s}</small></span></button></li>`)}</ul><div class="bts"><button class="bt" data-a="exemplo">Passear por um exemplo</button><button class="bt" data-a="sempassos">Não mostrar mais</button></div>`);
+  return secao('Para começar', h`<ul class="lista passos">${p.map(([ok, t, s, f]) => h`<li class="${ok && 'ok'}"><button class="li" style="text-align:left" data-a="${['fixa', 'salario'].includes(f) ? f : 'folha'}" data-f="${f}"><span class="ic">${ic(ok ? 'ok' : 'plus')}</span><span class="tx"><b>${t}</b><small>${ok ? 'Feito' : s}</small></span></button></li>`)}</ul><div class="bts"><button class="bt forte" data-a="tour">Ver o passo a passo</button><button class="bt" data-a="exemplo">Passear por um exemplo</button><button class="bt" data-a="sempassos">Não mostrar mais</button></div>`);
 }
 
 // Extrato
@@ -252,6 +254,7 @@ T.mais = () => {
   const b = (href, i, t, s) => h`<a class="bloco" href="#${href}">${ic(i)}<b>${t}</b><small>${s}</small></a>`;
   return h`${topo('Mais')}<div class="corpo meio">${secao('No dia a dia', h`<div class="blocos">${b('compras', 'sacola', 'Lista de compras', 'Todo mundo vê')}${b('pagar', 'calendario', 'Dias de pagar', 'O que pagar em cada um')}${b('previsao', 'rende', 'Previsão', 'Como vai estar cada mês')}${b('orcamento', 'cofre', 'Orçamento', 'Limite por categoria')}${b('dividas', 'dinheiro', 'Dívidas', 'No radar e parcelas')}${b('metas', 'alvo', 'Lista de desejos', 'Quando dá para comprar')}${b('datas', 'presente', 'Datas especiais', 'Presentes e festas')}${b('conquistas', 'trofeu', 'Conquistas', 'Pontos e desafios')}${b('acertos', 'acerto', 'Entre vocês', 'Gastos divididos')}${b('mesadas', 'poup', 'Mesadas', 'Um valor por mês')}${b('relatorios', 'grafico', 'Relatórios', 'Para onde foi')}</div>`)}
   ${secao('Do seu jeito', h`<div class="blocos">${b('temas', 'paleta', 'Tema', TEMAS[document.documentElement.dataset.tema].nome)}${Loja.avisos && !Loja.demo && b('avisos', 'sino', 'Avisos', S.avisos === 'ligado' ? 'Ligados aqui' : 'Desligados aqui')}${b('pessoas', 'pessoas', 'Pessoas', pessoas().map(p => p.nome).join(', '))}${b('categorias', 'outros', 'Categorias', 'Criar as suas')}${b('importar', 'subir', 'Trazer extrato', 'Do banco ou colado')}${b('holerite', 'nota', 'Holerite', 'Foto ou PDF')}${b('baixar', 'baixar', 'Baixar', 'Planilha e cópia')}${b('muse', 'raio', 'Muse', 'Ele lança por você')}${b('ajuda', 'ajuda', 'Ajuda', 'Como funciona')}</div>`)}
+  ${Loja.eu.dono && !Loja.demo && secao(tit('casa', 'Chamar outra família'), h`<p class="mut">Um parente gostou do app? Ele cria a casa dele, com a própria senha. Uma família não vê os dados da outra.</p><div class="bts"><button class="bt" data-a="familia">${ic('link')}Criar link</button></div>`, '', 't3')}
   ${podeInstalar() && h`<div class="bts"><button class="bt forte larga" data-a="instalar">${ic('baixar')}Baixar no celular</button></div>`}
   ${!Loja.demo && h`<div class="bts" style="padding:14px 0"><button class="bt" data-a="folha" data-f="senha">${ic('chave')}Trocar senha</button><button class="bt" data-a="sair">${ic('sair')}Sair</button></div>`}</div>`;
 };
@@ -419,7 +422,7 @@ T.muse = () => {
   ${secao('Sem conexão? Cole o texto', h`<p class="mut" style="max-width:60ch">Peça ao Muse: “liste meus gastos, um por linha, com nome, valor e data. Se for pessoal, ponha o nome da pessoa”. Copie a resposta e leia por aqui.</p><div class="bts"><a class="bt" href="#importar">Colar texto do Muse</a></div>`)}</div>`;
 };
 
-T.ajuda = () => h`${topo('Ajuda', 'mais')}<div class="corpo meio">${[
+T.ajuda = () => h`${topo('Ajuda', 'mais')}<div class="corpo meio"><div class="faixa"><b>Passo a passo</b><p class="mut">Como usar o Juntin no dia a dia, em poucas telas.</p><div class="bts"><button class="bt forte larga" data-a="tour">Ver o passo a passo</button></div></div>${[
   ['Como lanço rápido?', 'Toque em Gastei, digite o valor, escolha a categoria e salve. Data e conta já vêm preenchidas.'],
   ['Pagamos as contas em dias certos. Como organizo?', 'Em Mais, abra Dias de pagar e escolha os dias, como o 5º dia útil e o dia 20. Ao lançar uma conta, diga em qual deles ela é paga. O app mostra as contas de cada período e avisa quando o dinheiro não for dar.'],
   ['A conta veio com outro valor. E agora?', 'No Início, em “A pagar”, toque no valor e digite o novo. Dá para mudar só esse mês ou os próximos também. Se a conta muda sempre, marque “O valor muda todo mês”: o app pergunta quanto veio quando você tocar em “Paguei”.'],

@@ -42,7 +42,9 @@
   const FAZ = {
     async inicio() { if (!CONFIG.url || !CONFIG.chave) return { instalado: false }; const r = await rpc('inicio', {}, true); return { ...r, semcasa: !!ses && !r.eu }; },
     entrar: c => entrar(c.email, c.senha),
-    async criar(c) { await cadastrar(c.email, c.senha); return rpc('criar_casa', { nome: c.nome, casa: c.casa, base: c.base || null, quem: c.quem || null }); },
+    async criar(c) { await cadastrar(c.email, c.senha); return rpc('criar_casa', { nome: c.nome, casa: c.casa, base: c.base || null, quem: c.quem || null, codigo: c.codigo || null }); },
+    'familia-ver': c => rpc('familia_ver', c, true),
+    'familia-convidar': async () => ({ link: endereco() + '#familia-' + (await rpc('familia_convidar')).codigo }),
     'convite-ver': c => rpc('convite_ver', c, true),
     async 'convite-aceitar'(c) {
       const v = await rpc('convite_ver', { codigo: c.codigo }, true);

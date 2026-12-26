@@ -1,11 +1,15 @@
 // Guarda só a "casca" do app (telas e desenhos), nunca os dados. Sempre tenta a versão nova primeiro.
-const NOME = 'juntin-13';
+const NOME = 'juntin-14';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NOME).map(n => caches.delete(n)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('.php')) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const c = r.clone(); caches.open(NOME).then(x => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || Response.error())));
+  // Leitores do holerite são grandes e não mudam: depois da primeira vez, saem do aparelho
+  if (u.pathname.includes('/ler/')) return e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(n => { if (n.ok) { const c = n.clone(); caches.open(NOME).then(x => x.put(e.request, c)); } return n; })));
+  // "no-cache" pergunta ao site se há versão nova, em vez de usar a que o navegador guardou por alguns minutos
+  const pede = e.request.mode === 'navigate' ? fetch(u.href, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request, { cache: 'no-cache' });
+  e.respondWith(pede.then(r => { if (r.ok) { const c = r.clone(); caches.open(NOME).then(x => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || Response.error())));
 });
 // Avisos: mostra a notificação e, no toque, abre o lugar certo do app
 self.addEventListener('push', e => {
