@@ -227,3 +227,4 @@ h2:has(>.ti){display:flex;align-items:center;gap:10px}.ti{display:inline-grid;pl
 [data-tema=zen] .fest,[data-tema=candy] .fest{color:#fff;background:var(--lnk)}
 @keyframes pisca{50%{opacity:.35}}.pisca{animation:pisca 1.8s ease-in-out infinite}.pisca.p1{animation-delay:.6s}.pisca.p2{animation-delay:1.2s}@media(prefers-reduced-motion:reduce){.pisca{animation:none}}
 @media(min-width:960px){.cenaarte{position:static}.casa .cenaarte .enfeite{inset:auto 0 0 auto;-webkit-mask-image:none;mask-image:none}}
+:is(.casa,.porta) .logo{color:var(--lg)}
