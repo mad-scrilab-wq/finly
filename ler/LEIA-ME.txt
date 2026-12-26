@@ -1,0 +1,2 @@
+Leitores usados pelo Holerite. Rodam no aparelho; a foto e o PDF nao saem dele.
+tesseract.js 7 e tesseract.js-core (Apache 2.0), dados de portugues do Tesseract (Apache 2.0), pdf.js 6 (Apache 2.0).

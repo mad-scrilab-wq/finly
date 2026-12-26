@@ -104,6 +104,7 @@ const A = {
   avtestar: async () => { try { await Loja.avisos.testar(); S.avTeste = 'Mandei. Deve chegar em alguns segundos.'; clearTimeout(_avEspera); _avEspera = setTimeout(() => { S.avTeste = 'Ainda não chegou. Tente de novo; se continuar, falta terminar os avisos no Supabase.'; if (vista() === 'avisos') desenhar(); }, 25000); } catch (e) { avisar(e.message); } desenhar(); },
   comprei: (d, b) => { b.checked = false; folha('comprei', { id: d.id }); },
   naocomprei: d => { const m = D().meta[d.id]; avisar('Voltou para a lista. O lançamento da compra continua no Extrato.', Loja.salvar([['meta', d.id, { ...m, feito: null }]])); },
+  cen: d => { S.cen = +d.n ? Math.max(-24, Math.min(12, (S.cen || 0) + +d.n)) : 0; desenhar(); },
   castigo: d => { const x = Jogo.desafio(D(), occ(), d.id, d.m, hoje()), m = x.meta && D().meta[x.meta], ops = [mudaJogo(j => { j.pg[d.id + ':' + d.m] = true; })]; if (m) ops.push(['meta', x.meta, { ...m, dep: [...(m.dep || []), { d: hoje(), v: x.castigo, p: x.quem || eu() }] }]); avisar(m ? `${reais(x.castigo)} para ${m.nome}.` : 'Castigo pago.', Loja.salvar(ops)); },
   verconquistas: () => { fechar(); irPara('conquistas'); },
   grupo: d => { const g = guarda.ler('grupos') || {}, novo = {}; for (const k in g) if (k >= hoje()) novo[k] = g[k]; novo[d.k] = !d.on; guarda.por('grupos', novo); desenhar(); },
@@ -161,6 +162,11 @@ document.addEventListener('input', e => {
 document.addEventListener('focusin', e => { const f = e.target.form; if (atual?.spec.teclado && f && (e.target.matches('#v,.in,textarea') || e.target.type === 'file')) f.classList.toggle('digitando', e.target.id === 'v'); });
 document.addEventListener('change', async e => {
   const i = e.target, a = i.dataset.a, f0 = i.files?.[0];
+  if (i.id === 'arqhol') {
+    const p = $('#holp'), bar = p.querySelector('i'), st = p.querySelector('p'), er = $('#holerro'); er.textContent = ''; p.hidden = false; $('#holr').textContent = 'Lendo…'; i.disabled = true; st.textContent = 'Abrindo o leitor. Na primeira vez demora um pouco.';
+    try { const r = await Holerite.ler(f0, pessoas(), q => { bar.style.width = q * 100 + '%'; st.textContent = `Lendo… ${Math.round(q * 100)}%`; }); if (vista() === 'holerite') folha('holerite', { r }); } catch (x) { er.textContent = x.message; }
+    if ($('#holp')) { $('#holp').hidden = true; $('#holr').textContent = 'Escolher holerite'; i.disabled = false; i.value = ''; } return;
+  }
   if (a === 'comprei' || a === 'naocomprei') return A[a](i.dataset, i);
   if (a === 'compraok') Loja.salvar([['compra', i.dataset.id, { ...D().compra[i.dataset.id], ok: i.checked }]]);
   if (a === 'impok') { S.imp.itens[i.dataset.k].ok = i.checked; desenhar(); }
@@ -299,7 +305,7 @@ addEventListener('hashchange', () => {
   if (!Loja.D || !Loja.eu) return;
   const v = vista(); if (!['fatura', 'extrato', 'relatorios', 'orcamento', 'mesadas'].includes(v)) { S.mes = mesAtual(); } if (v !== 'extrato') { S.filtro = 'tudo'; S.busca = ''; S.tudo = false; S.quem = ''; }
   if (v === 'muse' && !Loja.demo && Loja.eu.admin) verAcessos();
-  if (v === 'avisos') verAvisos();
+  if (v === 'avisos') verAvisos(); S.cen = 0;
   if ($('#folha').open) $('#folha').close();
   desenhar(); scrollTo(0, 0); $('#tela').focus({ preventScroll: true });
 });

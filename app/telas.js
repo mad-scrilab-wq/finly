@@ -3,6 +3,8 @@ const T = {};
 const botaoVolta = (para = 'mais') => h`<a class="ib" href="#${para}" aria-label="Voltar">${ic('esq')}</a>`;
 const topo = (t, volta, extra) => h`<header class="topo"><div class="meio"><div class="barra">${volta && botaoVolta(volta)}<h1>${t}</h1><button class="ib" data-a="olho" aria-label="${S.oculto ? 'Mostrar valores' : 'Esconder valores'}">${ic(S.oculto ? 'olhof' : 'olho')}</button></div>${extra}</div></header>`;
 const navMes = () => h`<div class="mes"><button class="ib" data-a="mes" data-n="-1" aria-label="Mês anterior">${ic('esq')}</button><button data-a="mes" data-n="0" aria-label="${Maiu(nomeMes(S.mes))}. Tocar volta ao mês atual">${Maiu(nomeMes(S.mes))}</button><button class="ib" data-a="mes" data-n="1" aria-label="Próximo mês">${ic('dir')}</button></div>`;
+// Título com ícone, para os blocos do início
+const tit = (i, t) => h`<span class="ti">${ic(i)}</span>${t}`;
 const secao = (t, corpo, acao, cls = '') => h`<section class="secao ${cls}"><header><h2>${t}</h2>${acao}</header>${corpo}</section>`;
 const add = (f, t, extra = {}) => h`<button class="lk" data-a="folha" data-f="${f}" ${cru(Object.entries(extra).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' '))}>${ic('plus')}${t}</button>`;
 const barrinha = (p, dois) => h`<div class="barrinha ${dois && 'b2'}"><i style="width:${Math.max(0, Math.min(100, p)).toFixed(1)}%"></i></div>`;
@@ -25,7 +27,7 @@ const aVencer = O => O.filter(o => !Calc.feito(o) && !o.card && !o.varia && o.t 
 
 const vales = () => contas(c => c.tipo === 'vale');
 const gastoVale = id => occ().reduce((t, o) => t + (o.t === 'out' && o.acc === id && !o.card && o.pago && Calc.mesDe(o.d) === mesAtual() ? o.v : 0), 0);
-const linhaVale = (c, v) => h`<li><button class="li" style="text-align:left" data-a="folha" data-f="verconta" data-id="${c.id}"><span class="ic" style="background:${cor(c.cor)};color:var(--cc)">${ic('comida')}</span><span class="tx"><b>${c.nome}</b><small>${c.gasto === undefined ? 'Mercado e restaurante' : c.gasto > 0 ? `Usaram ${din(c.gasto)} este mês` : 'Nada usado este mês'}</small></span><span class="num ${v < 0 && 'neg'}">${din(v)}</span></button></li>`;
+const linhaVale = (c, v) => h`<li><button class="li" style="text-align:left" data-a="folha" data-f="verconta" data-id="${c.id}"><span class="ic" style="background:${cor(c.cor)};color:var(--cc)">${ic('comida')}</span><span class="tx"><b>${c.nome}</b><small>${c.gasto === undefined ? 'Mercado e restaurante' : c.gasto > 0 ? `Usaram ${din(c.gasto)}` : 'Nada usado no mês'}</small></span><span class="num ${v < 0 && 'neg'}">${din(v)}</span></button></li>`;
 
 // Contas que não podem atrasar: avisa 5 dias antes, e avisa já se o dia de pagar cair depois do vencimento
 function urgentes() {
@@ -47,7 +49,7 @@ const linhaSemanal = s => linhaPagar(s.o.desc || cat(s.o.cat).nome, [`${s.l.leng
 function jaPago(O) {
   let m = mesAtual(), a = Calc.andamento(D(), O, m); if (!a.n) { m = Calc.somaMes(m, 1); a = Calc.andamento(D(), occ(m), m); } if (!a.n) return '';
   const fim = a.pagas === a.n;
-  return h`<section class="faixa japago" aria-label="Contas de ${MESES[m.slice(5) - 1]}"><div class="linha2"><h2>Contas de ${MESES[m.slice(5) - 1]}</h2><b class="num ${fim && 'pos'}">${a.pct}% pagas</b></div>${barrinha(a.pct)}
+  return h`<section class="faixa japago" aria-label="Contas de ${MESES[m.slice(5) - 1]}"><div class="linha2"><h2><span class="ti">${ic('ok')}</span>Contas de ${MESES[m.slice(5) - 1]}</h2><b class="num ${fim && 'pos'}">${a.pct}% pagas</b></div>${barrinha(a.pct)}
   <p class="mut">${fim ? 'Tudo pago. Podem descansar!' : h`${a.pagas === 0 ? `Nenhuma das ${a.n} foi paga ainda` : `${a.pagas} de ${a.n} já ${a.pagas === 1 ? 'foi paga' : 'foram pagas'}`} · faltam ${din(a.total - a.pago)}`}</p></section>`;
 }
 // Evolução: quanto guardaram em cada mês e o recado do último que fechou
@@ -65,7 +67,7 @@ function recado(O) {
 }
 function evolucao(O) {
   const r = recado(O), l = meses5(O); if (!r || !l.length) return ''; const p = Jogo.placar(D(), O, hoje());
-  return h`<section class="faixa evolu"><div class="linha2"><h2>Evolução</h2><a class="lk" href="#conquistas">${ic('trofeu')}${p.total} pontos</a></div><p>${r.t}</p>${barrasMes(l)}<p class="mut leg">Quanto sobra em cada mês. As barras claras são previsão.</p></section>`;
+  return h`<section class="faixa evolu"><div class="linha2"><h2><span class="ti">${ic('grafico')}</span>Evolução</h2><a class="lk" href="#conquistas">${ic('trofeu')}${p.total} pontos</a></div><p>${r.t}</p>${barrasMes(l)}<p class="mut leg">Quanto sobra em cada mês. As mais apagadas são previsão.</p></section>`;
 }
 T.conquistas = () => {
   const O = occ(), p = Jogo.placar(D(), O, hoje()), r = recado(O), l = meses5(O), m0 = mesAtual(), ds = p.desafios.filter(d => d.m === m0 || (d.passou && d.castigo > 0 && !d.quitado));
@@ -90,9 +92,9 @@ const aberto = (k, i) => (guarda.ler('grupos') || {})[k] ?? i === 0;
 const linhaPagar = (nome, sub, v, bt, abre, edita) => h`<li><div class="li pg"><button class="toque" ${cru(abre)}><span class="tx"><b>${nome}</b>${sub && h`<small class="${/não pode atrasar|^atrasada/.test(sub) && 'neg'}">${sub}</small>`}</span>${!edita && h`<span class="num">${din(v)}</span>`}</button>${edita && h`<button class="num vale" ${cru(edita)} aria-label="Mudar o valor de ${nome}, ${din(v)}">${din(v)}</button>`}${bt}</div></li>`;
 function aPagar(venceu) {
   const ds = diasPagar(), com = ds.length > 0, l = (com ? periodos(3) : Calc.periodos(D(), occ(Calc.somaMes(mesAtual(), 2)), hoje(), ['1'], 2)).filter(p => p.itens.some(x => x.v < 0));
-  if (!l.length) return secao('A pagar', h`<p class="nada">Nenhuma conta à frente. As contas fixas que vocês cadastrarem aparecem aqui.</p>`, h`<button class="lk" data-a="fixa">${ic('plus')}Conta fixa</button>`);
+  if (!l.length) return secao(tit('calendario', 'A pagar'), h`<p class="nada">Nenhuma conta à frente. As contas fixas que vocês cadastrarem aparecem aqui.</p>`, h`<button class="lk" data-a="fixa">${ic('plus')}Conta fixa</button>`);
   const ruim = com && l.find(p => p.menor < 0), n = semDia().length;
-  return secao('A pagar', h`${ruim && avisoP(ruim)}${n > 0 && com && h`<a class="lk" href="#pagar">${n === 1 ? '1 conta sem dia definido' : `${n} contas sem dia definido`}${ic('dir')}</a>`}
+  return secao(tit('calendario', 'A pagar'), h`${ruim && avisoP(ruim)}${n > 0 && com && h`<a class="lk" href="#pagar">${n === 1 ? '1 conta sem dia definido' : `${n} contas sem dia definido`}${ic('dir')}</a>`}
   ${l.map((p, gi) => {
     const ab = aberto(p.prox, gi), qt = p.itens.filter(x => x.v < 0 && x.o?.rep?.k !== 's').length + semanais(p).length;
     const ct = p.itens.filter(x => x.v < 0 && x.o?.rep?.k !== 's').sort((a, b) => !!b.o?.forte - !!a.o?.forte || (a.d < b.d ? -1 : a.d > b.d ? 1 : a.v - b.v)); // as que não podem atrasar vêm primeiro
@@ -105,38 +107,56 @@ function aPagar(venceu) {
   })}
   ${venceu.length > 1 && h`<div class="bts"><button class="bt forte larga" data-a="oktudo">Dar ok nos ${venceu.length} até hoje</button></div>`}`, com ? h`<a class="lk" href="#pagar">Por período</a>` : h`<button class="lk" data-a="pendentes">Ver tudo</button>`);
 }
-const aReceber = () => { const l = occ(Calc.mesDe(Calc.somaDia(hoje(), 14))).filter(o => o.t === 'in' && !o.pago && o.d <= Calc.somaDia(hoje(), 14)).reverse(); return l.length > 0 && secao('A receber', lista(l.map(o => linha(o, { data: true })))); };
+const aReceber = () => { const l = occ(Calc.mesDe(Calc.somaDia(hoje(), 14))).filter(o => o.t === 'in' && !o.pago && o.d <= Calc.somaDia(hoje(), 14)).reverse(); return l.length > 0 && secao(tit('sobe', 'A receber'), lista(l.map(o => linha(o, { data: true }))), '', 't1'); };
 
 // Início
+// Datas especiais: lembra do presente e da festa, e já coloca o gasto no pagamento certo
+const planejado = d => (D().config.datas?.plano?.[Festas.chave(d)] || []).map(id => D().lanc[id]).filter(Boolean);
+const quantoFalta = d => d.falta === 0 ? 'é hoje!' : d.falta === 1 ? 'é amanhã' : `em ${d.falta} dias, ${dm(d.quando)}`;
+function linhaData(d, menu) {
+  const pl = planejado(d), v = pl.reduce((t, l) => t + l.v, 0);
+  return h`<li><div class="li"><button class="toque" data-a="folha" data-f="${menu && d.tipo !== 'feriado' ? 'data' : 'planejar'}" data-id="${d.id}"><span class="ic">${ic(d.tipo === 'casamento' ? 'coracao' : d.tipo === 'niver' ? 'bolo' : 'presente')}</span><span class="tx"><b>${Festas.titulo(d)}</b><small>${Maiu(quantoFalta(d))}${v > 0 && ` · planejado ${din(v)}`}</small></span></button><button class="bt" data-a="folha" data-f="planejar" data-id="${d.id}">${v > 0 ? 'Mudar' : 'Planejar'}</button></div></li>`;
+}
+const vemAi = () => { const l = Festas.vemAi(D().config.datas, hoje()).slice(0, 3); return l.length > 0 && secao(tit('presente', 'Vem aí'), lista(l.map(d => linhaData(d))), h`<a class="lk" href="#datas">Ver tudo</a>`, 't2'); };
+T.datas = () => { const l = Festas.proximas(D().config.datas?.l, hoje()), f = Festas.comFeriados(hoje()).sort((a, b) => a.falta - b.falta);
+  return h`${topo('Datas especiais', 'mais')}<div class="corpo meio">${secao('Da família', l.length ? lista(l.map(d => linhaData(d, 1))) : h`<p class="nada">Anote os aniversários e o dia do casamento. O Finly enfeita a tela no dia e lembra vocês do presente antes.</p>`, add('data', 'Data'))}${secao('Festas do ano', lista(f.map(d => linhaData(d, 1))))}</div>`; };
+// Setas do topo: passa os meses sem sair do início. Para frente é previsão; para trás, como fechou.
+function cenario(O) {
+  const n = S.cen || 0, a = mesAtual(), m = Calc.somaMes(a, n), prim = O.length ? Calc.mesDe(O[O.length - 1].d) : a, r = { n, m, ini: m <= prim, fim: n >= 12 };
+  if (n > 0) { const x = Calc.proximos(D(), occ(m), hoje(), n)[n - 1]; Object.assign(r, { t: `Fim de ${nomeMes(m)}, devem ter`, v: x.ter, entra: x.entra, sai: x.sai }); }
+  if (n < 0) { const e = Jogo.economia(D(), O, m, hoje()); Object.assign(r, { t: `Fim de ${nomeMes(m)}, tinham`, v: Calc.total(D(), Calc.saldos(D(), O, Calc.fimMes(m), false)), entra: e.entrou, sai: e.saiu }); }
+  return r;
+}
 T.inicio = () => {
   const O = occ(), m = mesAtual(), temConta = contas().length > 0, p = Calc.previsao(D(), O, m, hoje()), r = Calc.mes(D(), O, m);
-  const fim = Calc.fimMes(m), tema = document.documentElement.dataset.tema;
+  const fim = Calc.fimMes(m), tema = document.documentElement.dataset.tema, cen = cenario(O), fest = !cen.n && Festas.hoje(D().config.datas?.l, hoje());
   const conf = O.filter(o => o.conf && o.i === 0), venceu = aVencer(O), F = Calc.faturas(D(), O), ac = Calc.acertos(D(), O, hoje());
   const orc = Object.entries(D().orcamento).map(([id, x]) => ({ id, v: x.v, g: r.cat[id] || 0 })).sort((a, b) => b.g / b.v - a.g / a.v);
-  const metas = Object.entries(D().meta), compras = Object.values(D().compra).filter(c => !c.ok).length, max = Math.max(r.entrou, r.saiu, 1);
+  const metas = Object.entries(D().meta).filter(x => !x[1].feito).sort((a, b) => a[1].alvo - b[1].alvo), compras = Object.values(D().compra).filter(c => !c.ok).length, max = Math.max(r.entrou, r.saiu, 1);
   const cs = Object.entries(r.cat).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  return h`<header class="topo casa"><div class="meio"><div class="barra"><span>${cru(LOGO)}</span><button class="ib" data-a="olho" aria-label="${S.oculto ? 'Mostrar valores' : 'Esconder valores'}">${ic(S.oculto ? 'olhof' : 'olho')}</button></div>
-  <div class="tem"><h1 style="font:600 17px/1.3 var(--fb)">${Loja.eu.casa}, vocês têm hoje</h1><b>${din(p.hoje)}</b>
-  ${temConta && h`<button class="sobra" data-a="folha" data-f="previsao">Deve sobrar ${din(p.sobra)} até ${dm(fim)}${ic('dir')}</button>`}</div>${cru(arte(tema))}</div></header>
+  return h`<header class="topo casa"><div class="meio"><div class="barra"><span>${cru(LOGO)}</span>${temConta && h`<div class="cen"><button class="ib" data-a="cen" data-n="-1" aria-label="Mês anterior" ${cru(cen.ini ? 'disabled' : '')}>${ic('esq')}</button><b aria-live="polite">${Maiu(mesCurto(cen.m))}</b><button class="ib" data-a="cen" data-n="1" aria-label="Próximo mês" ${cru(cen.fim ? 'disabled' : '')}>${ic('dir')}</button></div>`}<button class="ib" data-a="olho" aria-label="${S.oculto ? 'Mostrar valores' : 'Esconder valores'}">${ic(S.oculto ? 'olhof' : 'olho')}</button></div>
+  <div class="tem">${fest && h`<p class="fest">${fest.t}</p>`}<h1 style="font:600 17px/1.3 var(--fb)">${cen.n ? cen.t : `${Loja.eu.casa}, vocês têm hoje`}</h1><b class="${cen.n && 'cena'}">${din(cen.n ? cen.v : p.hoje)}</b>
+  ${cen.n ? h`<p class="cenl"><span>Entram ${din(cen.entra)}</span><span>Saem ${din(cen.sai)}</span></p><button class="sobra" data-a="cen" data-n="0">Voltar para hoje</button>` : temConta && h`<button class="sobra" data-a="folha" data-f="previsao">Deve sobrar ${din(p.sobra)} até ${dm(fim)}${ic('dir')}</button>`}</div><div class="cenaarte">${cru(arte(tema))}${fest && cru(Festas.arte(fest.id))}</div></div></header>
   <div class="corpo meio"><div class="verbos"><button data-a="novo" data-t="out">${ic('desce')}Gastei</button><button data-a="novo" data-t="in">${ic('sobe')}Recebi</button><button data-a="novo" data-t="tr">${ic('troca')}Transferi</button></div>
   ${!Loja.demo && !guarda.ler('sem-passos') && primeirosPassos()}
   ${Loja.avisos && !Loja.demo && S.avisos === 'desligado' && !guarda.ler('sem-avisos') && h`<div class="faixa"><b>Quer que eu te lembre?</b><p class="mut">Eu aviso quando uma conta estiver perto de vencer e pergunto dos gastos do dia.</p><div class="bts"><button class="bt forte" data-a="avligar">${ic('sino')}Ligar avisos</button><button class="bt" data-a="avdepois">Agora não</button></div></div>`}
   ${temConta && jaPago(O)}
   ${temConta && evolucao(O)}
+  ${temConta && vemAi()}
   <div class="duas">
   ${temConta && urgentes()}
   ${temConta && aPagar(venceu)}
   ${temConta && aReceber()}
-  ${vales().length > 0 && secao('Vouchers', lista(vales().map(c => linhaVale({ ...c, gasto: gastoVale(c.id) }, Calc.saldos(D(), O, null, false)[c.id]))))}
+  ${vales().length > 0 && secao(tit('comida', 'Vouchers'), lista(vales().map(c => linhaVale({ ...c, gasto: gastoVale(c.id) }, Calc.saldos(D(), O, null, false)[c.id]))), '', 't2')}
   ${conf.length > 0 && secao(conf.length > 1 ? `${conf.length} para conferir` : '1 para conferir', h`${lista(conf.slice(0, 5).map(o => linha(o, { data: true, conf: true })))}`, conf.length > 1 && h`<button class="lk" data-a="conferido">Está tudo certo</button>`, 'inteira')}
-  ${temConta && Object.values(D().lanc).some(l => l.rep) && secao('Próximos meses', lista(Calc.proximos(D(), occ(Calc.somaMes(m, 3)), hoje(), 3).map(linhaPrev)), h`<a class="lk" href="#previsao">Ver tudo</a>`)}
+  ${temConta && Object.values(D().lanc).some(l => l.rep) && secao(tit('rende', 'Próximos meses'), lista(Calc.proximos(D(), occ(Calc.somaMes(m, 3)), hoje(), 3).map(linhaPrev)), h`<a class="lk" href="#previsao">Ver tudo</a>`, 't3')}
   ${(r.entrou > 0 || r.saiu > 0) && secao(Maiu(MESES[m.slice(5) - 1]), h`<div class="par2"><div><span>Entrou</span><b class="num">${din(r.entrou)}</b>${barrinha(r.entrou / max * 100)}</div><div><span>Saiu</span><b class="num">${din(r.saiu)}</b>${barrinha(r.saiu / max * 100, 1)}</div></div>
     ${r.valeIn + r.valeOut > 0 && h`<p class="mut" style="font-size:14px;margin-top:8px">Com o voucher: ${din(r.valeIn)} de entrada e ${din(r.valeOut)} de gasto.</p>`}${lista(cs.map(([id, v]) => h`<li><button class="li" style="text-align:left" data-a="vercat" data-id="${id}"><span class="ic">${ic(cat(id).icone)}</span><span class="tx"><b>${cat(id).nome}</b></span><span class="num">${din(v)}</span></button></li>`))}`, h`<a class="lk" href="#relatorios">Relatórios</a>`)}
   ${cartoes().length > 0 && secao('Cartões', lista(cartoes().map(c => { const x = Calc.fatura(D(), F, c.id, Calc.abertaDe(D(), c.id, hoje()), hoje()); return h`<li><button class="li" style="text-align:left" data-a="verfatura" data-id="${c.id}" data-m="${x.inv}"><span class="ic" style="background:${cor(c.cor)};color:var(--cc)">${ic('cartao')}</span><span class="tx"><b>${c.nome}</b><small>Fatura aberta, fecha ${dm(x.fecha)}</small></span><span class="num">${din(x.falta)}</span></button></li>`; })))}
   ${orc.length > 0 && secao('Orçamento', lista(orc.slice(0, 3).map(linhaOrc)), h`<a class="lk" href="#orcamento">Ver tudo</a>`)}
-  ${noRadar().length > 0 && secao('Dívidas no radar', h`<a class="li" style="text-decoration:none;color:inherit" href="#dividas"><span class="ic">${ic('divida')}</span><span class="tx"><b class="num">${din(somaFalta(noRadar()))}</b><small>Fora do orçamento. Só sai do saldo com o ok de vocês.</small></span>${ic('dir')}</a>`)}
+  ${noRadar().length > 0 && secao(tit('divida', 'Dívidas no radar'), h`<a class="li" style="text-decoration:none;color:inherit" href="#dividas"><span class="ic">${ic('divida')}</span><span class="tx"><b class="num">${din(somaFalta(noRadar()))}</b><small>Fora do orçamento. Só sai do saldo com o ok de vocês.</small></span>${ic('dir')}</a>`, '', 't2')}
   ${ac.length > 0 && secao('Entre vocês', lista(ac.map(linhaAcerto)))}
-  ${metas.length > 0 && secao('Metas', lista(metas.slice(0, 2).map(linhaMeta)), h`<a class="lk" href="#metas">Ver tudo</a>`)}
+  ${metas.length > 0 && secao(tit('coracao', 'Lista de desejos'), lista(metas.slice(0, 3).map(linhaMeta)), h`<a class="lk" href="#metas">Ver tudo</a>`, 't1')}
   ${compras > 0 && secao('Lista de compras', h`<a class="li" style="text-decoration:none;color:inherit" href="#compras"><span class="ic">${ic('sacola')}</span><span class="tx"><b>${compras === 1 ? 'Falta 1 item' : `Faltam ${compras} itens`}</b><small>Abrir a lista</small></span>${ic('dir')}</a>`)}
   </div></div>`;
 };
@@ -230,8 +250,8 @@ T.fatura = () => {
 // Mais
 T.mais = () => {
   const b = (href, i, t, s) => h`<a class="bloco" href="#${href}">${ic(i)}<b>${t}</b><small>${s}</small></a>`;
-  return h`${topo('Mais')}<div class="corpo meio">${secao('No dia a dia', h`<div class="blocos">${b('compras', 'sacola', 'Lista de compras', 'Todo mundo vê')}${b('pagar', 'calendario', 'Dias de pagar', 'O que pagar em cada um')}${b('previsao', 'rende', 'Previsão', 'Como vai estar cada mês')}${b('orcamento', 'cofre', 'Orçamento', 'Limite por categoria')}${b('dividas', 'dinheiro', 'Dívidas', 'No radar e parcelas')}${b('metas', 'alvo', 'Lista de desejos', 'Quando dá para comprar')}${b('conquistas', 'trofeu', 'Conquistas', 'Pontos e desafios')}${b('acertos', 'acerto', 'Entre vocês', 'Gastos divididos')}${b('mesadas', 'poup', 'Mesadas', 'Um valor por mês')}${b('relatorios', 'grafico', 'Relatórios', 'Para onde foi')}</div>`)}
-  ${secao('Do seu jeito', h`<div class="blocos">${b('temas', 'paleta', 'Tema', TEMAS[document.documentElement.dataset.tema].nome)}${Loja.avisos && !Loja.demo && b('avisos', 'sino', 'Avisos', S.avisos === 'ligado' ? 'Ligados aqui' : 'Desligados aqui')}${b('pessoas', 'pessoas', 'Pessoas', pessoas().map(p => p.nome).join(', '))}${b('categorias', 'outros', 'Categorias', 'Criar as suas')}${b('importar', 'subir', 'Trazer extrato', 'Do banco ou colado')}${b('baixar', 'baixar', 'Baixar', 'Planilha e cópia')}${b('muse', 'raio', 'Muse', 'Ele lança por você')}${b('ajuda', 'ajuda', 'Ajuda', 'Como funciona')}</div>`)}
+  return h`${topo('Mais')}<div class="corpo meio">${secao('No dia a dia', h`<div class="blocos">${b('compras', 'sacola', 'Lista de compras', 'Todo mundo vê')}${b('pagar', 'calendario', 'Dias de pagar', 'O que pagar em cada um')}${b('previsao', 'rende', 'Previsão', 'Como vai estar cada mês')}${b('orcamento', 'cofre', 'Orçamento', 'Limite por categoria')}${b('dividas', 'dinheiro', 'Dívidas', 'No radar e parcelas')}${b('metas', 'alvo', 'Lista de desejos', 'Quando dá para comprar')}${b('datas', 'presente', 'Datas especiais', 'Presentes e festas')}${b('conquistas', 'trofeu', 'Conquistas', 'Pontos e desafios')}${b('acertos', 'acerto', 'Entre vocês', 'Gastos divididos')}${b('mesadas', 'poup', 'Mesadas', 'Um valor por mês')}${b('relatorios', 'grafico', 'Relatórios', 'Para onde foi')}</div>`)}
+  ${secao('Do seu jeito', h`<div class="blocos">${b('temas', 'paleta', 'Tema', TEMAS[document.documentElement.dataset.tema].nome)}${Loja.avisos && !Loja.demo && b('avisos', 'sino', 'Avisos', S.avisos === 'ligado' ? 'Ligados aqui' : 'Desligados aqui')}${b('pessoas', 'pessoas', 'Pessoas', pessoas().map(p => p.nome).join(', '))}${b('categorias', 'outros', 'Categorias', 'Criar as suas')}${b('importar', 'subir', 'Trazer extrato', 'Do banco ou colado')}${b('holerite', 'nota', 'Holerite', 'Foto ou PDF')}${b('baixar', 'baixar', 'Baixar', 'Planilha e cópia')}${b('muse', 'raio', 'Muse', 'Ele lança por você')}${b('ajuda', 'ajuda', 'Ajuda', 'Como funciona')}</div>`)}
   ${podeInstalar() && h`<div class="bts"><button class="bt forte larga" data-a="instalar">${ic('baixar')}Baixar no celular</button></div>`}
   ${!Loja.demo && h`<div class="bts" style="padding:14px 0"><button class="bt" data-a="folha" data-f="senha">${ic('chave')}Trocar senha</button><button class="bt" data-a="sair">${ic('sair')}Sair</button></div>`}</div>`;
 };
@@ -430,6 +450,18 @@ T.avisos = () => {
   return h`${topo('Avisos', 'mais')}<div class="corpo meio"><div class="faixa">${topoAv}</div>
   ${secao('O que avisar', h`${chave('contas', 'Contas', '3 dias antes, na véspera e no dia. Se não pagar, lembro todo dia. O que vence no dia ou não pode atrasar, lembro de novo às 15h.')}${p.contas && h`<div class="li" style="border:0"><span class="tx"><b>De manhã, às</b></span>${horas('manha', p.manha, 6, 12)}</div>`}
   ${chave('diario', 'Gastos do dia', 'Uma pergunta por noite: “Gastou alguma coisa hoje?”')}${p.diario && h`<div class="li" style="border:0"><span class="tx"><b>À noite, às</b></span>${horas('noite', p.noite, 17, 23)}</div>`}`)}
-  ${secao('Para animar', chave('jogo', 'Conquistas e desafios', 'Como o mês fechou e quando alguém passar do limite combinado.'))}
+  ${secao('Para lembrar e animar', h`${chave('datas', 'Datas especiais', 'Um mês, uma semana e um dia antes, para dar tempo do presente.')}${chave('jogo', 'Conquistas e desafios', 'Como o mês fechou e quando alguém passar do limite combinado.')}`)}
   <p class="nada">Isso vale só para você. Quem mora com você escolhe no celular dele.</p></div>`;
+};
+
+// Holerite: a leitura acontece no aparelho e a pessoa confere antes de salvar
+const holerites = () => Object.entries(D().lanc).flatMap(([id, l]) => [[0, l.hol, l], ...Object.entries(l.ex || {}).map(([i, e]) => [+i, e.hol, l])].filter(x => x[1]).map(([i, hol]) => { const o = acheOcc(id, i); return o && { id, i, hol, o }; })).filter(Boolean).sort((a, b) => a.o.d < b.o.d ? 1 : -1);
+const linhasHol = r => h`${lista(r.itens.map(x => h`<li><div class="li" style="min-height:46px"><span class="tx">${x.n}</span><span class="num ${x.d ? 'neg' : 'pos'}">${x.d ? '−' : '+'} ${din(x.v)}</span></div></li>`))}`;
+T.holerite = () => {
+  const l = holerites();
+  return h`${topo('Holerite', 'mais')}<div class="corpo meio"><div class="faixa"><b>Tire uma foto ou escolha o PDF</b><p class="mut">Eu acho o valor líquido e os descontos, e você confere antes de salvar. A leitura é feita no seu celular: o arquivo não vai para lugar nenhum.</p>
+  <div class="bts"><label class="bt forte larga" style="cursor:pointer">${ic('camera')}<span id="holr">Escolher holerite</span><input type="file" id="arqhol" accept="image/*,application/pdf,.pdf" class="so-leitor"></label></div><div id="holp" hidden>${barrinha(0)}<p class="mut leg" role="status">Lendo…</p></div><p class="erro" id="holerro" role="alert"></p>
+  <button class="lk" data-a="folha" data-f="holerite">Digitar o valor</button></div>
+  <p class="nada">Para a foto sair boa: papel esticado, luz clara e a folha inteira na tela.</p>
+  ${l.map(x => secao(`${Maiu(nomeMes(x.hol.mes || Calc.mesDe(x.o.d)))}${x.o.quem ? ', ' + nomeP(x.o.quem) : ''}`, h`<div class="par2"><div><span>Líquido</span><b class="num">${din(x.o.v)}</b></div><div><span>Descontos</span><b class="num">${din(x.hol.itens.filter(i => i.d).reduce((t, i) => t + i.v, 0))}</b></div></div>${x.hol.itens.length > 0 && h`<details><summary>${ic('baixo')}Ver cada item</summary>${linhasHol(x.hol)}</details>`}`))}</div>`;
 };

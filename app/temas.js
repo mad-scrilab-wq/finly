@@ -1,5 +1,12 @@
 /* Os sete temas. As cores ficam em temas.css; aqui, nome, cor da barra do navegador e o desenho da casa.
    A casa é sempre a mesma ideia, redesenhada no mundo de cada tema. */
+// Prédio com varandas: x, y e largura da torre, quantos andares, e as cores claro, sombra e detalhe
+const predio = (x, y, w, n, [a, b, c]) => {
+  const h = 150 - y, f = (h - 10) / n, m = x + w / 2, vw = w * .34, l = Array.from({ length: n }, (_, i) => y + 8 + i * f), jw = w * .13;
+  return `<path d="M${x} ${y}h${w}v${h}h-${w}z" fill="${a}"/><path d="M${m} ${y}h${w / 2}v${h}h-${w / 2}z" fill="${b}"/><path d="M${x - 2} ${y - 4}h${w + 4}v5h-${w + 4}zM${m - w * .14} ${y - 11}h${w * .28}v7h-${w * .28}z" fill="${c}"/><path d="M${m - vw / 2} ${y + 1}h${vw}v${h - 1}h-${vw}z" fill="${c}" opacity=".35"/>
+    ${l.map((t, i) => i === n - 1 ? `<path d="M${m - 6} ${t + 1}h12v${150 - t - 1}h-12z" fill="#7a6547"/><path d="M${m - 9} ${t - 2}h18v3h-18z" fill="${c}"/>` : `<path d="M${m - vw / 2 + 2} ${t}h${vw - 4}v${f * .62}h-${vw - 4}z" fill="${i % 4 === 1 ? '#f3cf8a' : '#8ea3a3'}"/><path d="M${m - vw / 2 - 2} ${t + f * .5}h${vw + 4}v${f * .3}h-${vw + 4}z" fill="#fffaf0"/><path d="M${m - vw / 2 - 2} ${t + f * .72}h${vw + 4}v${f * .12}h-${vw + 4}z" fill="${c}"/>`).join('')}
+    ${l.slice(0, -1).map((t, i) => [x + w * .1, x + w - w * .1 - jw].map((z, k) => `<path d="M${z} ${t + 1}h${jw}v${f * .5}h-${jw}z" fill="${(i * 2 + k) % 7 === 3 ? '#f3cf8a' : '#8ea3a3'}"/>`).join('')).join('')}`.replace(/\d+\.\d{2,}/g, v => (+v).toFixed(1));
+};
 const TEMAS = {
   azul: { nome: 'Azul', frase: 'Claro e direto', barra: '#eef1f7', arte: `
     <circle cx="318" cy="70" r="62" fill="#2f77ff"/><circle cx="318" cy="70" r="30" fill="#ffd23f"/>
@@ -40,11 +47,12 @@ const TEMAS = {
     <path d="M372 6l-36 62h20l-14 56 46-72h-22l22-46z" fill="#ffd400"/>
     <path d="M200 132c-40 30-60-20-100 6s-60 4-100 8" fill="none" stroke="#e3150b" stroke-width="4"/>` },
   zen: { nome: 'Zen', frase: 'Respira, está tudo certo', barra: '#f1ebde', arte: `
-    <circle cx="312" cy="54" r="38" fill="#c4533a"/><path d="M0 160v-34c70-10 120-6 190-2s150-2 210-10v46z" fill="#d6cab3"/>
-    <g fill="none" stroke="#a89c84" stroke-width="1.5"><path d="M0 138c60-8 100-6 130-2M0 146c60-8 100-6 126-2M0 154c60-8 100-6 122-2"/><ellipse cx="96" cy="140" rx="34" ry="10"/><ellipse cx="96" cy="140" rx="46" ry="15"/><ellipse cx="96" cy="140" rx="58" ry="20"/></g>
-    <ellipse cx="96" cy="136" rx="22" ry="9" fill="#5b5a53"/><ellipse cx="95" cy="123" rx="16" ry="7" fill="#777468"/><ellipse cx="97" cy="113" rx="10" ry="5" fill="#5b5a53"/>
-    <path d="M208 90h100v50H208z" fill="#f7f2e7"/><g fill="#3d3c36"><path d="M184 90c26-2 46-18 58-40h32c12 22 32 38 58 40l-2 6H186z"/><path d="M208 96h4v44h-4zM240 96h3v44h-3zM273 96h3v44h-3zM304 96h4v44h-4zM200 138h116v5H200zM208 116h100v2H208z"/></g>
-    <path d="M368 146c-4-40 4-60-6-96" stroke="#5f6f52" stroke-width="4" fill="none"/><g fill="#5f6f52"><path d="M364 80c14-12 26-10 30-6-8 8-20 12-30 6zM365 104c-14-10-26-8-30-2 8 8 20 8 30 2zM362 58c-10-12-22-12-28-8 6 8 18 14 28 8z"/></g>` },
+    <circle cx="352" cy="50" r="30" fill="#e9b872"/><g fill="#f6f0e3"><path d="M24 70c0-12 19-15 24-5 9-9 27-2 23 10H26z"/><path d="M122 44c0-9 14-12 18-4 7-7 20-1 17 8h-35z"/></g>
+    <path d="M0 160v-30c70-14 130-8 200-2s140-4 200-10v42z" fill="#d6cab3"/>
+    ${predio(304, 46, 62, 7, ['#eadcc2', '#d9c6a3', '#b99f78'])}${predio(208, 20, 80, 9, ['#f8f1e2', '#e6d5b6', '#c4a97f'])}
+    <path d="M0 160v-13c90-7 180-5 400-6v19z" fill="#b9bd97"/><path d="M196 149h182v3H196z" fill="#8f7a58" opacity=".35"/>
+    <path d="M186 150v-24h5v24zM384 150v-20h4v20zM150 152v-14h4v14z" fill="#7a6547"/><g fill="#6f8058"><circle cx="188" cy="113" r="18"/><circle cx="386" cy="121" r="15"/><circle cx="152" cy="131" r="11"/></g><g fill="#596947"><path d="M188 95a18 18 0 0 1 0 36z"/><path d="M386 106a15 15 0 0 1 0 30z"/><path d="M152 120a11 11 0 0 1 0 22z"/></g>
+    <g fill="#8a9a6e"><circle cx="220" cy="150" r="7"/><circle cx="232" cy="151" r="5"/><circle cx="300" cy="150" r="7"/></g>` },
   tech: { nome: 'High-tech', frase: 'Ligado no futuro', barra: '#0b0f1a', arte: `
     <g stroke="#12506b" stroke-width="1"><path d="M0 122h400M0 130h400M0 141h400M0 156h400M258 122L-60 160M258 122L40 160M258 122l-118 38M258 122l-42 38M258 122l42 38M258 122l118 38M258 122l218 38M258 122l330 38"/></g>
     <circle cx="258" cy="72" r="66" fill="none" stroke="#16324d" stroke-width="1"/><circle cx="258" cy="72" r="66" fill="none" stroke="#19e3ff" stroke-width="2" stroke-dasharray="40 375" transform="rotate(-70 258 72)"/><circle cx="258" cy="72" r="66" fill="none" stroke="#ff3df0" stroke-width="2" stroke-dasharray="22 393" transform="rotate(120 258 72)"/>

@@ -1,10 +1,10 @@
 /* O que avisar em cada hora do dia. Função pura: usada pelo servidor que manda as notificações e pelos testes.
    Manhã: contas. Tarde (15h): cobra o que é de hoje, o que venceu e o que não pode atrasar. Noite: lembrete de anotar os gastos. */
 const Avisos = (() => {
-  const no = typeof module !== 'undefined' && module, C = no ? require('./calculos.js') : Calc, J = no ? require('./jogo.js') : Jogo;
+  const no = typeof module !== 'undefined' && module, C = no ? require('./calculos.js') : Calc, J = no ? require('./jogo.js') : Jogo, Fe = no ? require('./festas.js') : Festas;
   const din = v => 'R$ ' + (Math.abs(v) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const dm = d => +d.slice(8) + '/' + d.slice(5, 7);
-  const TARDE = 15, PADRAO = { contas: true, diario: true, jogo: true, manha: 9, noite: 20 };
+  const TARDE = 15, PADRAO = { contas: true, diario: true, jogo: true, datas: true, manha: 9, noite: 20 };
   const falta = (a, b) => Math.round((Date.parse(b + 'T12:00Z') - Date.parse(a + 'T12:00Z')) / 864e5);
   const lista = l => l.slice(0, 3).map(x => `${x.nome} ${din(x.v)}`).join(', ') + (l.length > 3 ? ` e mais ${l.length - 3}` : '');
   const soma = l => l.reduce((t, x) => t + x.v, 0);
@@ -47,6 +47,10 @@ const Avisos = (() => {
       if (x && x.m === mo) r.push({ tag: 'mes', t: x.bom ? 'O mês fechou no azul!' : 'O mês fechou', b: `${x.t} ${x.onde}`.trim(), ir: 'conquistas' });
       const ds = J.desafios(D); for (const id in ds) { const d = ds[id], agora = J.gastoDe(D, occ, d, mo, ontem); // avisa só no dia seguinte ao que passou
         if (agora > d.v && J.gastoDe(D, occ, d, mo, C.somaDia(ontem, -1)) <= d.v) r.push({ tag: 'desafio', t: `Passou do limite de ${nomeCat(d.cat)}`, b: `Foram ${din(agora)}, e o combinado era ${din(d.v)}.${d.castigo > 0 ? ` Castigo: ${din(d.castigo)}${D.meta[d.meta] ? ' para ' + D.meta[d.meta].nome : ''}.` : ''}`, ir: 'conquistas' }); }
+    }
+    if (p.datas && hora === p.manha) for (const d of Fe.vemAi(D.config.datas, h)) if ([30, 7, 1, 0].includes(d.falta)) {
+      const v = (D.config.datas?.plano?.[Fe.chave(d)] || []).reduce((t, id) => t + (D.lanc[id]?.v || 0), 0), q = d.falta === 0 ? 'é hoje!' : d.falta === 1 ? 'é amanhã' : `em ${d.falta} dias`;
+      r.push({ tag: 'data-' + d.id, t: d.falta === 0 && d.tipo !== 'feriado' ? Fe.recado(d) : `${Fe.titulo(d)} ${q}`, b: d.falta === 0 ? 'Aproveitem o dia!' : v ? `Vocês planejaram ${din(v)}. Já compraram o presente?` : 'Já pensaram no presente? Toque para planejar quanto gastar.', ir: d.falta === 0 ? 'inicio' : 'datas' });
     }
     if (p.diario && hora === p.noite) {
       const nome = D.pessoa[eu]?.nome || '', n = Object.values(D.lanc).filter(o => o.t === 'out' && o.por === eu && o.em > 1e12 && !o.rep && diaDe(o.em) === h).length;

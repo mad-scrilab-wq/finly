@@ -264,6 +264,6 @@ const Calc = (() => {
     return r;
   }
 
-  return { hoje, mesDe, somaMes, diasNoMes, diaDe, somaDia, fimMes, quintoUtil, dataRep, faturaDe, fechaEm, abrir, andamento, efeito, feito, saldos, total, faturas, fatura, abertaDe, limiteUsado, faturasDevidas, previsao, dias, vencimento, proxPagar, periodos, proximos, partes, dividido, mes, acertos, dividaFalta, patrimonio };
+  return { hoje, mesDe, somaMes, diasNoMes, diaDe, somaDia, fimMes, quintoUtil, pascoa, dataRep, faturaDe, fechaEm, abrir, andamento, efeito, feito, saldos, total, faturas, fatura, abertaDe, limiteUsado, faturasDevidas, previsao, dias, vencimento, proxPagar, periodos, proximos, partes, dividido, mes, acertos, dividaFalta, patrimonio };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;

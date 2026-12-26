@@ -293,6 +293,46 @@ F.comprei = a => {
       fechar('Parabéns pela conquista! A compra já está no Extrato.', Loja.salvar([['lanc', id, l], ['meta', a.id, { ...m, feito: { d, v, n, lanc: id } }]]));
     } };
 };
+// Holerite lido (ou digitado): escolhe qual salário atualizar
+F.holerite = a => {
+  const r = a.r || { itens: [], liquido: 0 }, L = Object.entries(D().lanc).filter(([, l]) => l.t === 'in' && l.rep && l.acc && D().conta[l.acc]?.tipo !== 'vale').map(([id, l]) => {
+    const os = Calc.abrir({ ...D(), lanc: { [id]: l } }, Calc.somaMes(mesAtual(), 2)).filter(o => o.d >= Calc.somaDia(hoje(), -20)).sort((x, y) => x.d < y.d ? -1 : 1); return os[0] && { id, l, os }; }).filter(Boolean);
+  if (!L.length) return { t: 'Holerite', corpo: h`<p>Antes, anote o salário como um recebimento que se repete. Depois o holerite acerta o valor.</p><div class="bts"><button type="button" class="bt forte larga" data-a="novo" data-t="in">Anotar salário</button></div>` };
+  const ops = L.flatMap(x => x.os.slice(0, 3).map(o => ({ k: x.id + ':' + o.i, o, dif: Math.abs(o.v - r.liquido) + (r.quem && (o.quem || '') !== r.quem && !Importar.limpa(o.desc || '').includes(Importar.limpa(nomeP(r.quem))) ? 1e9 : 0) + (o.pago ? 1e8 : 0) }))), sug = [...ops].sort((x, y) => x.dif - y.dif || (x.o.d < y.o.d ? -1 : 1))[0];
+  return { t: 'Conferir holerite', bt: 'Salvar', corpo: h`${a.r && (r.liquido ? h`<p class="${r.certo ? 'pos' : 'mut'}">${r.certo ? 'As contas do holerite bateram. Confira e salve.' : 'Achei este valor, mas não consegui conferir a conta toda. Compare com o papel.'}</p>` : h`<p class="neg">Não achei o valor líquido. Digite o que está no papel.</p>`)}
+    ${cp('hv', 'Valor líquido', vl('hv', r.liquido))}${cp('hq', 'Qual recebimento é este?', sl('hq', ops.map(x => [x.k, `${x.o.desc || cat(x.o.cat).nome}, ${dm(x.o.d)} (${reais(x.o.v)})`]), sug.k))}
+    ${lig('hpg', 'O dinheiro já caiu na conta', false)}${lig('hsempre', 'Usar este valor nos próximos meses também', false)}
+    ${r.itens.length > 0 && h`<h3 style="margin-top:20px">O que está no holerite</h3>${lista(r.itens.map((x, k) => h`<li><div class="li" style="min-height:48px"><label class="lig" style="margin:0;flex:1"><input type="checkbox" name="hi" value="${k}" checked><span class="tx">${x.n}</span></label><span class="num ${x.d ? 'neg' : 'pos'}">${x.d ? '−' : '+'} ${reais(x.v)}</span></div></li>`))}<p class="mut leg">Desmarque o que não fizer sentido.</p>`}`,
+    salvar(f) {
+      const v = lerDin(f.hv.value); if (!(v > 0)) return 'Digite o valor líquido.'; const j = f.hq.value.lastIndexOf(':'), id = f.hq.value.slice(0, j), i = +f.hq.value.slice(j + 1), b = D().lanc[id];
+      const hol = { itens: [...f.querySelectorAll('[name=hi]:checked')].map(x => r.itens[+x.value]), mes: r.mes || null }, e = { ...b.ex?.[i], v, hol, ...(f.hpg.checked ? { pago: true } : {}) };
+      const nome = b.desc || cat(b.cat).nome; let n = { ...b, ex: { ...b.ex, [i]: e } };
+      if (f.hsempre.checked) { // o que já passou guarda o valor antigo; daqui para a frente vale o novo
+        const ex = { ...n.ex }; for (const o of Calc.abrir({ ...D(), lanc: { [id]: b } }, Calc.somaMes(mesAtual(), 1))) if (o.i < i && ex[o.i]?.v === undefined) ex[o.i] = { ...ex[o.i], v: o.v }; n = { ...n, v, x0: 0, ex }; }
+      fechar(`${nome}: ${reais(v)}.`, Loja.salvar([['lanc', id, n]])); if (vista() === 'holerite') scrollTo(0, 0);
+    } };
+};
+const mudaDatas = f => { const j = JSON.parse(JSON.stringify(D().config.datas || {})); j.l ||= {}; j.plano ||= {}; f(j); return ['config', 'datas', j]; };
+F.data = a => {
+  const x = a.id && D().config.datas?.l?.[a.id] || { tipo: 'niver', dia: hoje().slice(5) };
+  return { t: a.id ? 'Editar data' : 'Nova data', bt: 'Salvar', corpo: h`${cp('ft', 'O que é?', sl('ft', [['niver', 'Aniversário'], ['casamento', 'Aniversário de casamento'], ['outra', 'Outra data']], x.tipo))}<div id="cxfn">${cp('fn', 'De quem, ou nome da data', tx('fn', x.nome, 'maxlength="40"'))}</div><div class="dois">${cp('fd', 'Dia', sl('fd', Array.from({ length: 31 }, (_, i) => [String(i + 1).padStart(2, '0'), i + 1]), x.dia.slice(3)))}${cp('fm', 'Mês', sl('fm', MESES.map((m, i) => [String(i + 1).padStart(2, '0'), Maiu(m)]), x.dia.slice(0, 2)))}</div>`,
+    depois(f) { const g = () => { $('#cxfn').hidden = f.ft.value === 'casamento'; }; g(); f.addEventListener('input', g); },
+    apagar: a.id && (() => fechar('Data apagada.', Loja.salvar([mudaDatas(j => { delete j.l[a.id]; })]))),
+    salvar(f) { const t = f.ft.value, n = f.fn.value.trim(), m = +f.fm.value, d = +f.fd.value; if (t !== 'casamento' && !n) return 'Diga de quem é.'; if (d > new Date(2024, m, 0).getDate()) return 'Esse mês não tem esse dia.'; fechar('Data salva.', Loja.salvar([mudaDatas(j => { j.l[a.id || novoId().slice(0, 8)] = { tipo: t, nome: t === 'casamento' ? '' : n, dia: `${f.fm.value}-${f.fd.value}` }; })])); } };
+};
+// Quanto vai custar e de qual pagamento sai. Entra em "A pagar" como qualquer conta.
+F.planejar = a => {
+  const d = [...Festas.proximas(D().config.datas?.l, hoje()), ...Festas.comFeriados(hoje())].find(x => x.id === a.id); if (!d) return null; if (!contas(c => c.tipo !== 'invest').length) return F.fatura({ id: '', m: mesAtual() });
+  const pl = (D().config.datas?.plano?.[Festas.chave(d)] || []).map(id => [id, D().lanc[id]]).filter(x => x[1]), pr = pl.find(x => x[1].fest !== 'festa'), fe = pl.find(x => x[1].fest === 'festa'), pagos = pl.some(x => x[1].pago);
+  const ps = [...new Set(Array.from({ length: 14 }, (_, i) => diasPagar().map(x => Calc.proxPagar(x, Calc.somaMes(mesAtual(), i) + '-01'))).flat())].filter(x => x > hoje() && x <= d.quando).sort(), at = pl[0]?.[1].d || ps[ps.length - 1] || Calc.somaDia(d.quando, d.falta > 7 ? -7 : 0), ops = [...new Set([...ps.slice(-4), at])].sort();
+  const nome = d.tipo === 'casamento' ? 'aniversário de casamento' : d.nome;
+  return { t: Festas.titulo(d), bt: 'Salvar', corpo: h`<p class="mut">${Maiu(quantoFalta(d))}. O valor entra em “A pagar” e só sai do saldo quando vocês derem o ok.</p>${cp('gp', d.tipo === 'feriado' ? 'Quanto para presentes?' : 'Quanto para o presente?', vl('gp', pr?.[1].v))}${cp('gf', 'E para a festa?', vl('gf', fe?.[1].v), 'Se não for ter, deixe em branco')}${cp('gd', 'Sai de qual pagamento?', sl('gd', ops.map(x => [x, Maiu(quando(x))]), at))}${pagos && h`<p class="mut">O que já foi pago não muda.</p>`}`,
+    salvar(f) {
+      const ops = [], ids = [], põe = (v, x, tipo, desc, c) => { if (x?.[1].pago) return ids.push(x[0]); if (!(v > 0)) { if (x) ops.push(['lanc', x[0], null]); return; } const id = x?.[0] || novoId(); ids.push(id); ops.push(['lanc', id, { ...(x?.[1] || { t: 'out', acc: contaUsual('out').startsWith('c-') ? contaUsual('out').slice(2) : contaUsual('in').slice(2), por: eu(), em: Date.now(), pago: false, cat: c, desc, fest: tipo }), v, d: f.gd.value }]); };
+      põe(lerDin(f.gp.value), pr, 'presente', `Presente: ${nome}`, 'presentes'); põe(lerDin(f.gf.value), fe, 'festa', `Festa: ${nome}`, 'lazer');
+      if (!ops.length && !ids.length) return 'Digite o valor do presente ou da festa.'; ops.push(mudaDatas(j => { j.plano[Festas.chave(d)] = ids; })); fechar(ids.length ? 'Planejado! Já está em “A pagar”.' : 'Plano apagado.', Loja.salvar(ops));
+    } };
+};
 F.desafio = a => {
   const x = a.id ? Jogo.desafios(D())[a.id] : { castigo: 0 }, ms = Object.entries(D().meta); if (!x) return null;
   return { t: a.id ? 'Editar desafio' : 'Novo desafio', bt: 'Salvar', corpo: h`${cp('dcat', 'Gastar menos com o quê?', sl('dcat', cats('out').map(c => [c.id, c.nome]), x.cat))}${cp('dquem', 'De quem é o desafio?', sl('dquem', [['', 'Da casa toda'], ...pessoas().map(p => [p.id, p.nome])], x.quem))}${cp('dv', 'Limite por mês', vl('dv', x.v))}
