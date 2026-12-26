@@ -76,7 +76,7 @@
     async ligar() {
       if (await Notification.requestPermission() !== 'granted') throw erro('Sem a permissão do celular, não consigo avisar.', 422);
       const reg = await navigator.serviceWorker.ready; let { publica } = await rpc('avisos_estado', { endpoint: '' });
-      if (!publica) { // primeira vez na casa: cria a assinatura que identifica os avisos do Finly
+      if (!publica) { // primeira vez na casa: cria a assinatura que identifica os avisos do Juntin
         const par = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), k = await crypto.subtle.exportKey('jwk', par.privateKey);
         publica = (await rpc('avisos_chaves', { publica: b64(await crypto.subtle.exportKey('raw', par.publicKey)), privada: { kty: k.kty, crv: k.crv, x: k.x, y: k.y, d: k.d } })).publica;
       }

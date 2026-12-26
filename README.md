@@ -1,4 +1,4 @@
-<img src="img/logo.svg" alt="Finly" width="260">
+<img src="img/logo.svg" alt="Juntin" width="260">
 
 Finanças da casa, para um casal ou uma família. As telas ficam no GitHub Pages; os dados ficam no Supabase, atrás de login.
 
@@ -21,7 +21,7 @@ No celular, abra o endereço e use **Adicionar à tela de início**.
 
 Os dois usam a mesma função. Em **Edge Functions**, crie uma função chamada `muse`, cole tudo de `supabase/functions/muse/index.ts`, publique e desligue **Verify JWT** nas configurações dela. A função confere a própria chave. Os avisos ficam em **Mais > Avisos**, e cada pessoa liga no próprio celular. Para o Muse, vá em **Mais > Muse** e crie a chave.
 
-Quem já tinha o Finly no ar roda o `supabase/banco.sql` de novo: ele só acrescenta o que falta.
+Quem já tinha o Juntin no ar roda o `supabase/banco.sql` de novo: ele só acrescenta o que falta.
 
 ## Bom saber
 

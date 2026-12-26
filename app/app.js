@@ -123,8 +123,8 @@ const A = {
   baixarcsv: () => { const L = [['Data', 'Tipo', 'Descrição', 'Categoria', 'Conta', 'Quem', 'Situação', 'Valor', 'Observação']], nt = { in: 'Recebido', out: 'Gasto', tr: 'Transferência', pag: 'Pagamento de fatura', aj: 'Ajuste', ac: 'Acerto' };
     for (const o of occ().filter(o => o.d <= Calc.fimMes(mesAtual())).reverse()) L.push([o.d.split('-').reverse().join('/'), nt[o.t], o.desc || '', o.cat ? cat(o.cat).nome : '', o.t === 'tr' ? `${nomeC(o.acc)} → ${nomeC(o.to)}` : o.t === 'ac' ? '' : o.card && o.t === 'out' ? D().cartao[o.card]?.nome || '' : nomeC(o.acc), o.t === 'ac' ? `${nomeP(o.de)} → ${nomeP(o.para)}` : o.quem ? nomeP(o.quem) : o.t === 'out' || o.t === 'in' ? 'Da casa' : '', o.card && o.t === 'out' ? 'No cartão' : o.t === 'ac' || Calc.feito(o) ? 'Feito' : 'Pendente', semR(o.t === 'out' || o.t === 'pag' ? -o.v : o.v), o.nota || '']);
     // Texto que começa com = + - @ viraria fórmula na planilha
-    baixar(`finly-${hoje()}.csv`, '\ufeff' + L.map((l, n) => l.map((c, k) => `"${(n && k !== 7 && /^[=+\-@\t]/.test(c) ? "'" : '') + String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n'), 'text/csv'); },
-  baixarcopia: () => baixar(`finly-copia-${hoje()}.json`, JSON.stringify({ app: 'casa-em-dia', versao: 1, dia: hoje(), dados: D() }), 'application/json'),
+    baixar(`juntin-${hoje()}.csv`, '\ufeff' + L.map((l, n) => l.map((c, k) => `"${(n && k !== 7 && /^[=+\-@\t]/.test(c) ? "'" : '') + String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n'), 'text/csv'); },
+  baixarcopia: () => baixar(`juntin-copia-${hoje()}.json`, JSON.stringify({ app: 'casa-em-dia', versao: 1, dia: hoje(), dados: D() }), 'application/json'),
 };
 function baixar(nome, txt, tipo) {
   if (SO_EXEMPLO) return avisar('Nesta prévia não dá para baixar. No app instalado funciona.');
@@ -177,12 +177,12 @@ document.addEventListener('change', async e => {
   if (i.id === 'arqext') { const b = new Uint8Array(await f0.arrayBuffer()); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } lerTexto(t); i.value = ''; }
   if (i.id === 'arqbase') { // base pronta: em vez de escrever o nome, a pessoa diz quem é
     const f = i.form; i.base = null; let ps = [];
-    try { const j = JSON.parse(await f0.text()); ps = Object.entries(j.dados?.pessoa || {}); if (j.app !== 'casa-em-dia' || !ps.length) throw 0; i.base = { app: j.app, dados: j.dados }; errar(''); } catch { i.value = ''; errar('Esse arquivo não é uma base do Finly.'); }
+    try { const j = JSON.parse(await f0.text()); ps = Object.entries(j.dados?.pessoa || {}); if (j.app !== 'casa-em-dia' || !ps.length) throw 0; i.base = { app: j.app, dados: j.dados }; errar(''); } catch { i.value = ''; errar('Esse arquivo não é uma base do Juntin.'); }
     $('#cxnome').hidden = !!i.base; $('#cxquem').hidden = !i.base; f.quem.innerHTML = junta(ps.map(([id, p]) => h`<option value="${id}">${p.nome}</option>`));
     $('#baseok').textContent = i.base ? `Base carregada: ${TIPOS.reduce((t, k) => t + Object.keys(i.base.dados[k] || {}).length, 0)} itens.` : ''; return;
   }
   if (i.id === 'arqcopia') {
-    try { const j = JSON.parse(await f0.text()); if (j.app !== 'casa-em-dia') throw 0; S.copia = TIPOS.flatMap(t => Object.entries(j.dados[t] || {}).map(([id, d]) => [t, id, d])); folha('confirma', { t: 'Voltar esta cópia?', p: `São ${S.copia.length} itens. O que já existe com o mesmo código volta a ser como na cópia; o que foi criado depois continua.`, bt: 'Restaurar', f: 'copia' }); } catch { avisar('Esse arquivo não é uma cópia do Finly.'); } i.value = '';
+    try { const j = JSON.parse(await f0.text()); if (j.app !== 'casa-em-dia') throw 0; S.copia = TIPOS.flatMap(t => Object.entries(j.dados[t] || {}).map(([id, d]) => [t, id, d])); folha('confirma', { t: 'Voltar esta cópia?', p: `São ${S.copia.length} itens. O que já existe com o mesmo código volta a ser como na cópia; o que foi criado depois continua.`, bt: 'Restaurar', f: 'copia' }); } catch { avisar('Esse arquivo não é uma cópia do Juntin.'); } i.value = '';
   }
 });
 async function encolher(arq) {
@@ -284,7 +284,7 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.canc
 // No Android o navegador deixa instalar com um toque; no iPhone, mostramos o caminho
 let _instalar = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); _instalar = e; });
-addEventListener('appinstalled', () => { _instalar = null; avisar('Pronto! O Finly está junto dos seus apps.'); });
+addEventListener('appinstalled', () => { _instalar = null; avisar('Pronto! O Juntin está junto dos seus apps.'); });
 const podeInstalar = () => !SO_EXEMPLO && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 async function abrirCasa() {
   await Loja.carregar();

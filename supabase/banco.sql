@@ -1,4 +1,4 @@
--- Finly: cole tudo no SQL Editor do Supabase e clique em Run. Pode rodar de novo sem perder dados.
+-- Juntin: cole tudo no SQL Editor do Supabase e clique em Run. Pode rodar de novo sem perder dados.
 -- As tabelas ficam trancadas. O app só entra pelas funções abaixo, e cada pessoa só alcança a própria casa.
 
 create table if not exists public.ced_casas (
@@ -101,7 +101,7 @@ declare u uuid := (select auth.uid()); c uuid; p text := 'p1'; ops jsonb; n int;
   perform pg_advisory_xact_lock(727001);
   if exists (select 1 from public.ced_casas) then perform public.ced_aviso(403, 'Esta casa já foi criada. Peça um convite para quem criou.'); end if;
   if base is not null then
-    if base->>'app' is distinct from 'casa-em-dia' or jsonb_typeof(base->'dados') is distinct from 'object' or (base->'dados'->'pessoa'->(quem)) is null then perform public.ced_aviso(422, 'Esse arquivo não é uma base do Finly.'); end if;
+    if base->>'app' is distinct from 'casa-em-dia' or jsonb_typeof(base->'dados') is distinct from 'object' or (base->'dados'->'pessoa'->(quem)) is null then perform public.ced_aviso(422, 'Esse arquivo não é uma base do Juntin.'); end if;
     p := quem;
   elsif coalesce(trim(nome), '') = '' then perform public.ced_aviso(422, 'Escreva o seu nome.'); end if;
   insert into public.ced_casas (nome) values (left(coalesce(nullif(trim(casa), ''), 'Nossa casa'), 80)) returning id into c;

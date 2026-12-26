@@ -56,7 +56,7 @@ const Avisos = (() => {
       const nome = D.pessoa[eu]?.nome || '', n = Object.values(D.lanc).filter(o => o.t === 'out' && o.por === eu && o.em > 1e12 && !o.rep && diaDe(o.em) === h).length;
       const sem = occ.filter(o => o.t === 'out' && !o.pago && o.rep?.k === 's' && o.d === h && (!o.quem || o.quem === eu)).map(o => ({ nome: o.desc, v: o.v }));
       const t = [`Oi, ${nome}! Gastou alguma coisa hoje?`, `${nome}, teve algum gasto hoje?`, `Oi, ${nome}! Como foram os gastos hoje?`][+h.slice(8) % 3];
-      const b = n ? `Você já anotou ${n === 1 ? '1 gasto' : n + ' gastos'} hoje. Faltou algum?` : 'Não esquece de colocar no Finly. Leva um minutinho.';
+      const b = n ? `Você já anotou ${n === 1 ? '1 gasto' : n + ' gastos'} hoje. Faltou algum?` : 'Não esquece de colocar no Juntin. Leva um minutinho.';
       r.push({ tag: 'diario', t, b: b + (sem.length ? ` Hoje tinha ${lista(sem)}: se gastou, toque em “Paguei”.` : ''), ir: 'novo' });
     }
     return r;

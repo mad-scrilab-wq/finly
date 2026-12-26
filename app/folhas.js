@@ -417,7 +417,7 @@ F.convite = a => ({ t: 'Convite para ' + nomeP(a.id), corpo: h`<p>Mande este lin
 F.senha = () => ({ t: 'Trocar senha', bt: 'Trocar', corpo: h`${cp('sa', 'Senha atual', h`<input class="in" id="sa" name="sa" type="password" autocomplete="current-password" required>`)}${cp('sn', 'Senha nova', h`<input class="in" id="sn" name="sn" type="password" autocomplete="new-password" minlength="8" required>`, 'Pelo menos 8 caracteres. Os outros aparelhos vão pedir a senha de novo.')}`,
   async salvar(f) { try { await Loja.pedir('senha', { atual: f.sa.value, nova: f.sn.value }); } catch (e) { return e.message; } fechar('Senha trocada.'); } });
 F.chave = a => { const e = a.endereco; return { t: 'Chave do Muse', corpo: h`<p>Copie agora: por segurança, a chave não aparece de novo.</p><code class="cod" id="copiar">${a.chave}</code><div class="bts"><button type="button" class="bt forte" data-a="copiar">Copiar chave</button></div>
-  <h3 style="margin-top:22px">Como ligar no Muse</h3><p class="mut" style="margin-top:6px">Peça a ele para criar um conector próprio com o texto abaixo. Quando ele pedir a chave, cole no campo seguro, não na conversa.</p><code class="cod" id="copiar2">Crie um conector chamado Finly.
+  <h3 style="margin-top:22px">Como ligar no Muse</h3><p class="mut" style="margin-top:6px">Peça a ele para criar um conector próprio com o texto abaixo. Quando ele pedir a chave, cole no campo seguro, não na conversa.</p><code class="cod" id="copiar2">Crie um conector chamado Juntin.
 Servidor MCP: ${a.mcp || e + '/mcp.php'}
 Autenticação: cabeçalho Authorization: Bearer (vou informar a chave no campo seguro)
 Se preferir API comum, a descrição OpenAPI está em ${a.api || e + '/muse.php?acao=openapi'}
@@ -427,6 +427,6 @@ F.instalar = () => {
   const passos = l => h`<ol style="margin:10px 0 0;padding-left:22px;line-height:1.9">${l.map(x => h`<li>${x}</li>`)}</ol>`;
   const i = passos([h`Abra este endereço no <b>Safari</b>`, h`Toque em <b>Compartilhar</b>, o quadrado com a seta para cima`, h`Toque em <b>Adicionar à Tela de Início</b> e em <b>Adicionar</b>`]);
   const a = passos([h`Abra este endereço no <b>Chrome</b>`, h`Toque nos <b>três pontinhos</b>, no alto da tela`, h`Toque em <b>Adicionar à tela inicial</b> e em <b>Instalar</b>`]);
-  return { t: 'Baixar no celular', corpo: h`<p>O Finly fica com o próprio ícone, junto dos outros apps, e abre em tela cheia.</p>${!and && h`<h3 style="margin-top:18px">No iPhone</h3>${i}`}${!ios && h`<h3 style="margin-top:18px">No Android</h3>${a}`}<p class="mut" style="margin-top:16px">Na primeira vez, ele pode pedir seu e-mail e sua senha de novo.</p>` };
+  return { t: 'Baixar no celular', corpo: h`<p>O Juntin fica com o próprio ícone, junto dos outros apps, e abre em tela cheia.</p>${!and && h`<h3 style="margin-top:18px">No iPhone</h3>${i}`}${!ios && h`<h3 style="margin-top:18px">No Android</h3>${a}`}<p class="mut" style="margin-top:16px">Na primeira vez, ele pode pedir seu e-mail e sua senha de novo.</p>` };
 };
 F.confirma = a => ({ t: a.t, bt: a.bt, perigo: true, corpo: h`<p>${a.p}</p>`, salvar: () => CONF[a.f](a) });

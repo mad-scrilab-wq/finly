@@ -119,7 +119,7 @@ function linhaData(d, menu) {
 }
 const vemAi = () => { const l = Festas.vemAi(D().config.datas, hoje()).slice(0, 3); return l.length > 0 && secao(tit('presente', 'Vem aí'), lista(l.map(d => linhaData(d))), h`<a class="lk" href="#datas">Ver tudo</a>`, 't2'); };
 T.datas = () => { const l = Festas.proximas(D().config.datas?.l, hoje()), f = Festas.comFeriados(hoje()).sort((a, b) => a.falta - b.falta);
-  return h`${topo('Datas especiais', 'mais')}<div class="corpo meio">${secao('Da família', l.length ? lista(l.map(d => linhaData(d, 1))) : h`<p class="nada">Anote os aniversários e o dia do casamento. O Finly enfeita a tela no dia e lembra vocês do presente antes.</p>`, add('data', 'Data'))}${secao('Festas do ano', lista(f.map(d => linhaData(d, 1))))}</div>`; };
+  return h`${topo('Datas especiais', 'mais')}<div class="corpo meio">${secao('Da família', l.length ? lista(l.map(d => linhaData(d, 1))) : h`<p class="nada">Anote os aniversários e o dia do casamento. O Juntin enfeita a tela no dia e lembra vocês do presente antes.</p>`, add('data', 'Data'))}${secao('Festas do ano', lista(f.map(d => linhaData(d, 1))))}</div>`; };
 // Setas do topo: passa os meses sem sair do início. Para frente é previsão; para trás, como fechou.
 function cenario(O) {
   const n = S.cen || 0, a = mesAtual(), m = Calc.somaMes(a, n), prim = O.length ? Calc.mesDe(O[O.length - 1].d) : a, r = { n, m, ini: m <= prim, fim: n >= 12 };
@@ -442,10 +442,10 @@ T.avisos = () => {
   const chave = (id, t, d) => h`<label class="lig"><input type="checkbox" id="${id}" data-av="${id}" ${cru(p[id] ? 'checked' : '')}><span>${t}<small>${d}</small></span></label>`;
   const topoAv = {
     ligado: h`<b class="pos">Avisos ligados neste celular</b><p class="mut">${S.avTeste || 'Toque em testar para ver como chega.'}</p><div class="bts"><button class="bt forte" data-a="avtestar">${ic('sino')}Testar agora</button><button class="bt" data-a="avdesligar">Desligar aqui</button></div>`,
-    desligado: h`<b>Os avisos estão desligados neste celular</b><p class="mut">Quando o celular perguntar se o Finly pode mandar notificações, toque em Permitir.</p><div class="bts"><button class="bt forte larga" data-a="avligar">${ic('sino')}Ligar avisos</button></div>`,
-    bloqueado: h`<b>O celular está bloqueando os avisos</b><p class="mut">Segure o dedo no ícone do Finly, toque em Informações do app, abra Notificações e permita. Depois volte aqui.</p>`,
-    baixar: h`<b>Primeiro, baixe o Finly no celular</b><p class="mut">No iPhone, os avisos só funcionam no app da tela de início.</p><div class="bts"><button class="bt forte larga" data-a="instalar">Ver como baixar</button></div>`,
-    naoda: h`<b>Este navegador não recebe avisos</b><p class="mut">Abra o Finly no Chrome do celular.</p>`,
+    desligado: h`<b>Os avisos estão desligados neste celular</b><p class="mut">Quando o celular perguntar se o Juntin pode mandar notificações, toque em Permitir.</p><div class="bts"><button class="bt forte larga" data-a="avligar">${ic('sino')}Ligar avisos</button></div>`,
+    bloqueado: h`<b>O celular está bloqueando os avisos</b><p class="mut">Segure o dedo no ícone do Juntin, toque em Informações do app, abra Notificações e permita. Depois volte aqui.</p>`,
+    baixar: h`<b>Primeiro, baixe o Juntin no celular</b><p class="mut">No iPhone, os avisos só funcionam no app da tela de início.</p><div class="bts"><button class="bt forte larga" data-a="instalar">Ver como baixar</button></div>`,
+    naoda: h`<b>Este navegador não recebe avisos</b><p class="mut">Abra o Juntin no Chrome do celular.</p>`,
   }[e] || h`<p class="mut">Conferindo…</p>`;
   return h`${topo('Avisos', 'mais')}<div class="corpo meio"><div class="faixa">${topoAv}</div>
   ${secao('O que avisar', h`${chave('contas', 'Contas', '3 dias antes, na véspera e no dia. Se não pagar, lembro todo dia. O que vence no dia ou não pode atrasar, lembro de novo às 15h.')}${p.contas && h`<div class="li" style="border:0"><span class="tx"><b>De manhã, às</b></span>${horas('manha', p.manha, 6, 12)}</div>`}

@@ -514,7 +514,7 @@ const Avisos = (() => {
       const nome = D.pessoa[eu]?.nome || '', n = Object.values(D.lanc).filter(o => o.t === 'out' && o.por === eu && o.em > 1e12 && !o.rep && diaDe(o.em) === h).length;
       const sem = occ.filter(o => o.t === 'out' && !o.pago && o.rep?.k === 's' && o.d === h && (!o.quem || o.quem === eu)).map(o => ({ nome: o.desc, v: o.v }));
       const t = [`Oi, ${nome}! Gastou alguma coisa hoje?`, `${nome}, teve algum gasto hoje?`, `Oi, ${nome}! Como foram os gastos hoje?`][+h.slice(8) % 3];
-      const b = n ? `Você já anotou ${n === 1 ? '1 gasto' : n + ' gastos'} hoje. Faltou algum?` : 'Não esquece de colocar no Finly. Leva um minutinho.';
+      const b = n ? `Você já anotou ${n === 1 ? '1 gasto' : n + ' gastos'} hoje. Faltou algum?` : 'Não esquece de colocar no Juntin. Leva um minutinho.';
       r.push({ tag: 'diario', t, b: b + (sem.length ? ` Hoje tinha ${lista(sem)}: se gastou, toque em “Paguei”.` : ''), ir: 'novo' });
     }
     return r;
@@ -653,7 +653,7 @@ async function mandarAvisos(b) {
   const dia = q => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(q)), agora = b.agora ? Date.parse(b.agora) : Date.now();
   const hora = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date(agora)), foi = [], fora = [];
   await Promise.all(r.gente.map(async g => {
-    let l = [{ tag: 'teste', t: 'Avisos ligados!', b: 'É assim que o Finly vai te lembrar das contas e dos gastos.', ir: 'avisos' }];
+    let l = [{ tag: 'teste', t: 'Avisos ligados!', b: 'É assim que o Juntin vai te lembrar das contas e dos gastos.', ir: 'avisos' }];
     if (!teste) { const D = Object.fromEntries(['pessoa', 'conta', 'cartao', 'categoria', 'orcamento', 'meta', 'divida', 'mesada', 'compra', 'config', 'lanc'].map(t => [t, r.casas[g.casa]?.[t] || {}])); l = Avisos.mensagens(D, dia(agora), hora, g.pessoa, dia, id => categorias(D, 'out')[id]?.nome || 'Outros'); }
     for (const m of l) try {
       const x = await fetch(g.endpoint, { method: 'POST', redirect: 'manual', headers: { Authorization: await assinar(g.endpoint, r), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '14400', Urgency: 'high' }, body: await cifrar(JSON.stringify(m), g.p256dh, g.auth) });
@@ -673,7 +673,7 @@ function openapi() {
     if (x.post) op.requestBody = { required: true, content: { 'application/json': { schema: esquema(k) } } }; else op.parameters = Object.entries(x.campos).map(([n, c]) => ({ name: n, in: 'query', description: c[1], schema: { type: c[0] } }));
     paths['/' + k] = { [x.post ? 'post' : 'get']: op };
   }
-  return { openapi: '3.1.0', info: { title: 'Finly', version: '1.0', description: 'Finanças da família. Valores em reais.' }, servers: [{ url: `${URL_BASE}/functions/v1/muse` }], paths, components: { securitySchemes: { chave: { type: 'http', scheme: 'bearer' } } }, security: [{ chave: [] }] };
+  return { openapi: '3.1.0', info: { title: 'Juntin', version: '1.0', description: 'Finanças da família. Valores em reais.' }, servers: [{ url: `${URL_BASE}/functions/v1/muse` }], paths, components: { securitySchemes: { chave: { type: 'http', scheme: 'bearer' } } }, security: [{ chave: [] }] };
 }
 async function mcp(m, chave) {
   const ok = result => json({ jsonrpc: '2.0', id: m.id, result }), ruim = (code, message) => json({ jsonrpc: '2.0', id: m?.id ?? null, error: { code, message } });
@@ -681,7 +681,7 @@ async function mcp(m, chave) {
   if (m.id === undefined) return new Response(null, { status: 202, headers: CORS });
   const p = m.params || {};
   switch (m.method) {
-    case 'initialize': await rpc('muse_dados', { chave }); return ok({ protocolVersion: ['2025-11-25', '2025-06-18', '2025-03-26'].includes(p.protocolVersion) ? p.protocolVersion : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'finly', title: 'Finly', version: '1.0' }, instructions: 'Finanças da família. Use lancar para cada gasto ou recebimento, com valor em reais. Os gastos são da casa por padrão: não pergunte quem pagou e só informe pessoa quando disserem que o gasto é pessoal. Se um nome de conta ou categoria não existir, a resposta traz as opções.' });
+    case 'initialize': await rpc('muse_dados', { chave }); return ok({ protocolVersion: ['2025-11-25', '2025-06-18', '2025-03-26'].includes(p.protocolVersion) ? p.protocolVersion : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'juntin', title: 'Juntin', version: '1.0' }, instructions: 'Finanças da família. Use lancar para cada gasto ou recebimento, com valor em reais. Os gastos são da casa por padrão: não pergunte quem pagou e só informe pessoa quando disserem que o gasto é pessoal. Se um nome de conta ou categoria não existir, a resposta traz as opções.' });
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: Object.entries(ACOES).map(([name, x]) => ({ name, title: x.titulo, description: x.desc, inputSchema: esquema(name), annotations: { readOnlyHint: !x.post, destructiveHint: name === 'desfazer', openWorldHint: false } })) });
     case 'tools/call': { if (!Object.hasOwn(ACOES, p.name || '')) return ruim(-32602, 'Ferramenta desconhecida'); let r, e = false; try { r = await fazer(chave, p.name, p.arguments || {}); } catch (x) { if (!(x instanceof Aviso)) throw x; r = { erro: x.message }; e = true; } return ok({ content: [{ type: 'text', text: JSON.stringify(r) }], isError: e }); }
