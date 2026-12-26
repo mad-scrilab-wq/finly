@@ -242,6 +242,9 @@ const criarHtml = () => h`<form data-f="criar"><h2>Criar a casa de vocês</h2><l
   ${cp('casa', 'Nome da casa', h`<input class="in" id="casa" name="casa" maxlength="80" placeholder="Ex.: Família Souza">`)}${cp('email', 'E-mail para entrar', h`<input class="in" id="email" name="email" type="email" autocomplete="username" required>`)}${cp('senha', 'Crie uma senha', h`<input class="in" id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>`, 'Pelo menos 8 caracteres')}<p class="erro" id="erroporta" role="alert"></p><button class="bt forte larga" style="margin-top:14px">Criar e entrar</button></form>`;
 
 let _volta;
+// O iPhone ignora a trava de zoom do cabeçalho da página, então a pinça é barrada aqui
+for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 // No Android o navegador deixa instalar com um toque; no iPhone, mostramos o caminho
 let _instalar = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); _instalar = e; });
