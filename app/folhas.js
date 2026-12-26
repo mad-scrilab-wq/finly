@@ -100,7 +100,7 @@ function lancSinc(f, tudo) {
   $('#pagor').textContent = t === 'in' ? 'Já recebi' : t === 'tr' ? 'Já transferi' : 'Já foi pago';
   $('#vdica').textContent = rep === 'p' && v ? `${+E.n.value || 2} parcelas de ${reais(Math.floor(v / (+E.n.value || 2)))}` : rep === 'p' ? 'Digite o valor total' : '';
   const c = card && D().cartao[E.acc.value.slice(2)];
-  $('#ddica').textContent = rep === 'u' && !card ? `Cai no 5º dia útil: o próximo é ${dm(proxUtil(d))}.` : E.auto?.checked && !$('#cxauto').hidden ? 'Conta como pago sozinho quando o dia chegar.' : t === 'out' && c ? `Entra na fatura de ${nomeMes(Calc.faturaDe(c, d))}.` : d > hoje() && !E.pago.checked ? `Fica em “${t === 'in' ? 'A receber' : 'A pagar'}” até você marcar.` : '';
+  $('#ddica').textContent = rep === 'u' && !card ? `Cai no 5º dia útil: o próximo é ${dm(proxUtil(d))}.` : E.auto?.checked && !$('#cxauto').hidden ? 'Conta como pago sozinho quando o dia chegar.' : t === 'out' && c ? `Entra na fatura de ${nomeMes(Calc.faturaDe(c, d))}.${limiteDepois(c, E.acc.value.slice(2), v)}` : d > hoje() && !E.pago.checked ? `Fica em “${t === 'in' ? 'A receber' : 'A pagar'}” até você marcar.` : '';
   if (E.quem) {
     const q = E.quem.value; $('#cxdiv').hidden = t !== 'out' || !q; // da casa já é de todos: não há o que dividir
     for (const x of f.querySelectorAll('[data-p]')) { x.hidden = x.dataset.p === q; if (x.hidden || !q) x.firstElementChild.checked = false; }
@@ -293,6 +293,8 @@ F.comprei = a => {
       fechar('Parabéns pela conquista! A compra já está no Extrato.', Loja.salvar([['lanc', id, l], ['meta', a.id, { ...m, feito: { d, v, n, lanc: id } }]]));
     } };
 };
+// Quanto sobra do limite depois desta compra; a parcelada reserva o valor inteiro
+const limiteDepois = (c, card, v) => { if (!(c.limite > 0) || atual?.args.id) return ''; const s = c.limite - Calc.limiteUsado(D(), occ(), card, hoje()) - v; return s < 0 ? ` Atenção: passa ${reais(-s)} do limite.` : v > 0 ? ` Sobram ${reais(s)} de limite.` : ` Limite livre: ${reais(s)}.`; };
 // Holerite lido (ou digitado): escolhe qual salário atualizar
 F.holerite = a => {
   const r = a.r || { itens: [], liquido: 0 }, L = Object.entries(D().lanc).filter(([, l]) => l.t === 'in' && l.rep && l.acc && D().conta[l.acc]?.tipo !== 'vale').map(([id, l]) => {
