@@ -1,0 +1,234 @@
+-- Finly: cole tudo no SQL Editor do Supabase e clique em Run. Pode rodar de novo sem perder dados.
+-- As tabelas ficam trancadas. O app só entra pelas funções abaixo, e cada pessoa só alcança a própria casa.
+
+create table if not exists public.ced_casas (
+  id uuid primary key default gen_random_uuid(), nome text not null, rev bigint not null default 0, criado timestamptz not null default now());
+create table if not exists public.ced_membros (
+  usuario uuid primary key references auth.users(id) on delete cascade, casa uuid not null references public.ced_casas(id) on delete cascade,
+  pessoa text not null, admin boolean not null default false, unique (casa, pessoa));
+create table if not exists public.ced_itens (
+  casa uuid not null references public.ced_casas(id) on delete cascade, tipo text not null, id text not null,
+  dados jsonb not null, rev bigint not null, excluido boolean not null default false, mudou timestamptz not null default now(), primary key (casa, tipo, id));
+create index if not exists ced_itens_rev on public.ced_itens (casa, rev);
+create table if not exists public.ced_convites (
+  codigo text primary key, casa uuid not null references public.ced_casas(id) on delete cascade, pessoa text not null, expira timestamptz not null);
+create table if not exists public.ced_chaves (
+  id bigint generated always as identity primary key, casa uuid not null references public.ced_casas(id) on delete cascade,
+  codigo text not null unique, nome text not null, pessoa text not null, criado timestamptz not null default now(), usado timestamptz);
+create table if not exists public.ced_fotos (
+  id uuid primary key default gen_random_uuid(), casa uuid not null references public.ced_casas(id) on delete cascade, dados bytea not null, criado timestamptz not null default now());
+
+-- Tranca: sem nenhuma política, ninguém lê nem grava direto nas tabelas
+do $$ declare t text; begin
+  foreach t in array array['ced_casas','ced_membros','ced_itens','ced_convites','ced_chaves','ced_fotos'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated, public', t);
+  end loop; end $$;
+
+-- Erro com recado para a pessoa; o número vira o código HTTP
+create or replace function public.ced_aviso(http int, recado text) returns void language plpgsql set search_path = '' as $$
+begin raise sqlstate 'PT422' using message = recado, detail = http::text; end $$;
+create or replace function public.ced_hash(x text) returns text language sql immutable set search_path = '' as $$ select encode(sha256(convert_to(x, 'UTF8')), 'hex') $$;
+create or replace function public.ced_sortear() returns text language sql volatile set search_path = '' as $$ select replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') $$;
+
+create or replace function public.ced_membro() returns public.ced_membros language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros; begin
+  select * into m from public.ced_membros where usuario = (select auth.uid());
+  if m.usuario is null then perform public.ced_aviso(401, 'Entre de novo para continuar.'); end if;
+  return m;
+end $$;
+create or replace function public.ced_admin() returns public.ced_membros language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin
+  if not m.admin then perform public.ced_aviso(403, 'Só quem criou a casa pode fazer isso.'); end if;
+  return m;
+end $$;
+
+-- Grava uma lista de mudanças: ou entra tudo, ou não entra nada
+create or replace function public.ced_gravar(c uuid, quem text, ops jsonb) returns bigint language plpgsql security definer set search_path = '' as $$
+declare r bigint; o jsonb; t text; i text; d jsonb; antes jsonb; begin
+  if jsonb_typeof(ops) is distinct from 'array' or jsonb_array_length(ops) = 0 then perform public.ced_aviso(422, 'Nada para salvar.'); end if;
+  if jsonb_array_length(ops) > 500 then perform public.ced_aviso(413, 'Mudanças demais de uma vez.'); end if;
+  update public.ced_casas set rev = rev + 1 where id = c returning rev into r; -- também põe na fila quem gravar ao mesmo tempo
+  for o in select * from jsonb_array_elements(ops) loop
+    t := o->>'tipo'; i := o->>'id';
+    if t is null or i is null or i !~ '^[A-Za-z0-9_-]{1,64}$'
+       or t <> all (array['pessoa','conta','cartao','categoria','orcamento','meta','divida','mesada','compra','config','lanc']) then perform public.ced_aviso(422, 'Mudança inválida.'); end if;
+    if o->>'op' = 'del' then
+      if t = 'pessoa' and exists (select 1 from public.ced_membros where casa = c and pessoa = i) then perform public.ced_aviso(422, 'Essa pessoa tem acesso ao app. Remova o acesso antes.'); end if;
+      update public.ced_itens set excluido = true, dados = '{}', rev = r, mudou = now() where casa = c and tipo = t and id = i;
+      continue;
+    end if;
+    d := o->'dados';
+    if o->>'op' is distinct from 'put' or jsonb_typeof(d) is distinct from 'object' then perform public.ced_aviso(422, 'Mudança inválida.'); end if;
+    if length(d::text) > 200000 then perform public.ced_aviso(413, 'Esse item ficou grande demais.'); end if;
+    d := jsonb_strip_nulls(d - 'ex') || case when jsonb_typeof(d->'ex') = 'object' then jsonb_build_object('ex', d->'ex') else '{}'::jsonb end; -- em "ex", vazio quer dizer "tirou"
+    if t = 'pessoa' then d := d || jsonb_build_object('login', exists (select 1 from public.ced_membros where casa = c and pessoa = i)); end if;
+    if t = 'lanc' then
+      if coalesce(d->>'t', '') <> all (array['in','out','tr','pag','aj','ac']) or jsonb_typeof(d->'v') is distinct from 'number' or (d->>'v') !~ '^-?[0-9]{1,11}$'
+         or (d->>'t' <> 'aj' and (d->>'v')::bigint < 0) or coalesce(d->>'d', '') !~ '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' then perform public.ced_aviso(422, 'Confira o valor e a data.'); end if;
+      select dados into antes from public.ced_itens where casa = c and tipo = 'lanc' and id = i and not excluido; -- quem registrou não muda depois
+      d := d || jsonb_build_object('por', coalesce(antes->>'por', d->>'por', quem)); antes := null;
+    end if;
+    insert into public.ced_itens (casa, tipo, id, dados, rev) values (c, t, i, d, r)
+      on conflict (casa, tipo, id) do update set dados = excluded.dados, rev = excluded.rev, excluido = false, mudou = now();
+  end loop;
+  return r;
+end $$;
+
+create or replace function public.ced_eu(m public.ced_membros) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', m.usuario, 'pessoa', m.pessoa, 'admin', m.admin, 'email', (select email from auth.users where id = m.usuario), 'casa', (select nome from public.ced_casas where id = m.casa)) $$;
+
+-- Porteiro: depois que a casa existe, só cria acesso quem está com um convite valendo
+create or replace function public.ced_porteiro() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.ced_casas) and not exists (select 1 from public.ced_convites where expira > now()) then raise exception 'Cadastro fechado: peça um convite.'; end if;
+  return new;
+end $$;
+drop trigger if exists ced_porteiro on auth.users;
+create trigger ced_porteiro before insert on auth.users for each row execute function public.ced_porteiro();
+
+-- ===== O que o app chama =====
+create or replace function public.inicio() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros; begin
+  if (select auth.uid()) is not null then select * into m from public.ced_membros where usuario = (select auth.uid()); end if;
+  return jsonb_build_object('instalado', true, 'novo', not exists (select 1 from public.ced_casas), 'eu', case when m.usuario is null then null else public.ced_eu(m) end);
+end $$;
+
+-- A primeira pessoa cria a casa. Depois disso, só entra quem tem convite.
+create or replace function public.criar_casa(nome text, casa text, base jsonb default null, quem text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare u uuid := (select auth.uid()); c uuid; p text := 'p1'; ops jsonb; n int; begin
+  if u is null then perform public.ced_aviso(401, 'Entre de novo para continuar.'); end if;
+  perform pg_advisory_xact_lock(727001);
+  if exists (select 1 from public.ced_casas) then perform public.ced_aviso(403, 'Esta casa já foi criada. Peça um convite para quem criou.'); end if;
+  if base is not null then
+    if base->>'app' is distinct from 'casa-em-dia' or jsonb_typeof(base->'dados') is distinct from 'object' or (base->'dados'->'pessoa'->(quem)) is null then perform public.ced_aviso(422, 'Esse arquivo não é uma base do Finly.'); end if;
+    p := quem;
+  elsif coalesce(trim(nome), '') = '' then perform public.ced_aviso(422, 'Escreva o seu nome.'); end if;
+  insert into public.ced_casas (nome) values (left(coalesce(nullif(trim(casa), ''), 'Nossa casa'), 80)) returning id into c;
+  insert into public.ced_membros (usuario, casa, pessoa, admin) values (u, c, p, true);
+  if base is null then
+    perform public.ced_gravar(c, p, jsonb_build_array(jsonb_build_object('op', 'put', 'tipo', 'pessoa', 'id', p, 'dados', jsonb_build_object('nome', left(trim(nome), 40), 'cor', 0, 'peso', 1))));
+  else
+    select jsonb_agg(jsonb_build_object('op', 'put', 'tipo', t.key, 'id', x.key, 'dados', x.value)) into ops from jsonb_each(base->'dados') t cross join lateral jsonb_each(t.value) x;
+    n := jsonb_array_length(ops);
+    for k in 0..(n - 1) / 400 loop
+      perform public.ced_gravar(c, p, (select jsonb_agg(e) from (select e from jsonb_array_elements(ops) with ordinality q(e, o) where o > k * 400 and o <= (k + 1) * 400) z));
+    end loop;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.dados(desde bigint default 0) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); r bigint; begin
+  select rev into r from public.ced_casas where id = m.casa;
+  if desde = r then return jsonb_build_object('rev', r, 'itens', '[]'::jsonb); end if;
+  return jsonb_build_object('rev', r, 'eu', public.ced_eu(m), 'itens', coalesce((select jsonb_agg(case when excluido then jsonb_build_object('t', tipo, 'i', id, 'x', 1) else jsonb_build_object('t', tipo, 'i', id, 'd', dados) end)
+    from public.ced_itens where casa = m.casa and rev > desde and (desde > 0 or not excluido)), '[]'::jsonb));
+end $$;
+create or replace function public.salvar(ops jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin return jsonb_build_object('rev', public.ced_gravar(m.casa, m.pessoa, ops)); end $$;
+
+create or replace function public.foto_salvar(foto text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); b bytea; f uuid; begin
+  if foto is null or length(foto) > 3000000 then perform public.ced_aviso(413, 'A foto é grande demais.'); end if;
+  begin b := decode(foto, 'base64'); exception when others then perform public.ced_aviso(422, 'Esse arquivo não parece uma foto.'); end;
+  if substring(b from 1 for 3) <> '\xffd8ff'::bytea then perform public.ced_aviso(422, 'Esse arquivo não parece uma foto.'); end if;
+  insert into public.ced_fotos (casa, dados) values (m.casa, b) returning id into f;
+  return jsonb_build_object('id', f);
+end $$;
+create or replace function public.foto_ler(foto uuid) returns text language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_membro(); begin return (select replace(encode(dados, 'base64'), E'\n', '') from public.ced_fotos where id = foto and casa = m.casa); end $$;
+
+create or replace function public.acessos() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_admin(); begin
+  return jsonb_build_object('pessoas', (select coalesce(jsonb_agg(jsonb_build_object('pessoa', pessoa, 'admin', admin)), '[]') from public.ced_membros where casa = m.casa),
+    'chaves', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'usado', usado) order by id), '[]') from public.ced_chaves where casa = m.casa));
+end $$;
+create or replace function public.convite_criar(pessoa text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_admin(); c text := public.ced_sortear(); begin
+  if not exists (select 1 from public.ced_itens i where i.casa = m.casa and i.tipo = 'pessoa' and i.id = convite_criar.pessoa and not i.excluido) then perform public.ced_aviso(404, 'Pessoa não encontrada.'); end if;
+  delete from public.ced_convites v where (v.casa = m.casa and v.pessoa = convite_criar.pessoa) or v.expira < now();
+  insert into public.ced_convites values (public.ced_hash(c), m.casa, convite_criar.pessoa, now() + interval '7 days');
+  return jsonb_build_object('codigo', c);
+end $$;
+create or replace function public.ced_convite(codigo text) returns public.ced_convites language plpgsql stable security definer set search_path = '' as $$
+declare v public.ced_convites; begin
+  select * into v from public.ced_convites x where x.codigo = public.ced_hash(coalesce(ced_convite.codigo, '')) and x.expira > now();
+  if v.codigo is null then perform public.ced_aviso(404, 'Este convite venceu ou já foi usado. Peça outro.'); end if;
+  return v;
+end $$;
+create or replace function public.convite_ver(codigo text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v public.ced_convites := public.ced_convite(codigo); begin
+  return jsonb_build_object('casa', (select nome from public.ced_casas where id = v.casa), 'nome', (select dados->>'nome' from public.ced_itens where casa = v.casa and tipo = 'pessoa' and id = v.pessoa),
+    'email', (select u.email from public.ced_membros m join auth.users u on u.id = m.usuario where m.casa = v.casa and m.pessoa = v.pessoa)); -- preenchido: o link é para trocar a senha
+end $$;
+create or replace function public.convite_aceitar(codigo text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v public.ced_convites := public.ced_convite(codigo); u uuid := (select auth.uid()); d jsonb; begin
+  if u is null then perform public.ced_aviso(401, 'Entre de novo para continuar.'); end if;
+  if exists (select 1 from public.ced_membros where usuario = u) then perform public.ced_aviso(422, 'Este e-mail já entra em uma casa.'); end if;
+  if exists (select 1 from public.ced_membros where casa = v.casa and pessoa = v.pessoa) then perform public.ced_aviso(422, 'Essa pessoa já tem acesso.'); end if;
+  delete from public.ced_convites x where x.codigo = v.codigo; if not found then perform public.ced_aviso(404, 'Este convite já foi usado.'); end if;
+  insert into public.ced_membros (usuario, casa, pessoa) values (u, v.casa, v.pessoa);
+  select dados into d from public.ced_itens where casa = v.casa and tipo = 'pessoa' and id = v.pessoa;
+  perform public.ced_gravar(v.casa, v.pessoa, jsonb_build_array(jsonb_build_object('op', 'put', 'tipo', 'pessoa', 'id', v.pessoa, 'dados', d)));
+  return jsonb_build_object('ok', true);
+end $$;
+-- Senha esquecida: quem criou a casa gera um link novo para a pessoa, e ela escolhe outra senha
+create or replace function public.convite_trocar_senha(codigo text, senha text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v public.ced_convites := public.ced_convite(codigo); u uuid; begin
+  if length(coalesce(senha, '')) < 8 or length(senha) > 72 then perform public.ced_aviso(422, 'A senha precisa ter pelo menos 8 caracteres.'); end if;
+  select usuario into u from public.ced_membros where casa = v.casa and pessoa = v.pessoa;
+  if u is null then perform public.ced_aviso(404, 'Pessoa não encontrada.'); end if;
+  delete from public.ced_convites x where x.codigo = v.codigo;
+  update auth.users set encrypted_password = extensions.crypt(senha, extensions.gen_salt('bf', 10)), updated_at = now() where id = u;
+  delete from auth.sessions where user_id = u;
+  return jsonb_build_object('ok', true);
+end $$;
+create or replace function public.acesso_remover(pessoa text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_admin(); d jsonb; begin
+  if acesso_remover.pessoa = m.pessoa then perform public.ced_aviso(422, 'Você não pode remover o próprio acesso.'); end if;
+  delete from public.ced_membros x where x.casa = m.casa and x.pessoa = acesso_remover.pessoa;
+  delete from public.ced_convites x where x.casa = m.casa and x.pessoa = acesso_remover.pessoa;
+  select dados into d from public.ced_itens i where i.casa = m.casa and i.tipo = 'pessoa' and i.id = acesso_remover.pessoa and not i.excluido;
+  if d is not null then perform public.ced_gravar(m.casa, m.pessoa, jsonb_build_array(jsonb_build_object('op', 'put', 'tipo', 'pessoa', 'id', acesso_remover.pessoa, 'dados', d))); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ===== Muse: entra com uma chave própria, sem senha de ninguém =====
+create or replace function public.chave_criar(nome text default 'Muse') returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_admin(); c text := 'ced_' || public.ced_sortear(); begin
+  insert into public.ced_chaves (casa, codigo, nome, pessoa) values (m.casa, public.ced_hash(c), left(coalesce(nullif(trim(chave_criar.nome), ''), 'Muse'), 60), m.pessoa);
+  return jsonb_build_object('chave', c);
+end $$;
+create or replace function public.chave_apagar(id bigint) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m public.ced_membros := public.ced_admin(); begin delete from public.ced_chaves k where k.casa = m.casa and k.id = chave_apagar.id; return jsonb_build_object('ok', true); end $$;
+create or replace function public.ced_chave(chave text) returns public.ced_chaves language plpgsql security definer set search_path = '' as $$
+declare k public.ced_chaves; begin
+  update public.ced_chaves x set usado = now() where x.codigo = public.ced_hash(coalesce(chave, '')) returning * into k;
+  if k.id is null then perform public.ced_aviso(401, 'Chave ausente ou inválida.'); end if;
+  return k;
+end $$;
+create or replace function public.muse_dados(chave text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare k public.ced_chaves := public.ced_chave(chave); begin
+  return jsonb_build_object('pessoa', k.pessoa, 'chave', k.id, 'dados', (select coalesce(jsonb_object_agg(tipo, x), '{}') from (select tipo, jsonb_object_agg(id, dados) x from public.ced_itens where casa = k.casa and not excluido group by tipo) t));
+end $$;
+create or replace function public.muse_salvar(chave text, ops jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare k public.ced_chaves := public.ced_chave(chave); o jsonb; begin
+  -- a chave só cria lançamentos, compras e dívidas, e só apaga lançamentos que ela mesma fez
+  for o in select * from jsonb_array_elements(ops) loop
+    if o->>'op' = 'del' then
+      if o->>'tipo' <> 'lanc' or not exists (select 1 from public.ced_itens where casa = k.casa and tipo = 'lanc' and id = o->>'id' and dados->>'orig' = 'muse' and not excluido) then perform public.ced_aviso(403, 'A chave só apaga o que ela mesma lançou.'); end if;
+    elsif o->>'tipo' <> all (array['lanc','compra','divida']) or exists (select 1 from public.ced_itens where casa = k.casa and tipo = o->>'tipo' and id = o->>'id' and not excluido) then perform public.ced_aviso(403, 'A chave só cria itens novos.'); end if;
+  end loop;
+  return jsonb_build_object('rev', public.ced_gravar(k.casa, k.pessoa, ops));
+end $$;
+
+-- Quem pode chamar cada função: o resto fica fechado
+do $$ declare f record; begin
+  for f in select p.oid::regprocedure as nome, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and (p.proname like 'ced\_%' or p.proname in ('inicio','criar_casa','dados','salvar','foto_salvar','foto_ler','acessos','convite_criar','convite_ver','convite_aceitar','convite_trocar_senha','acesso_remover','chave_criar','chave_apagar','muse_dados','muse_salvar')) loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.nome);
+    if f.proname not like 'ced\_%' then execute format('grant execute on function %s to authenticated', f.nome); end if;
+    if f.proname in ('inicio','convite_ver','convite_trocar_senha','muse_dados','muse_salvar') then execute format('grant execute on function %s to anon', f.nome); end if;
+  end loop; end $$;
+notify pgrst, 'reload schema';
